@@ -683,6 +683,7 @@ def admin_delete_package(pkg_id: int, admin: dict = Depends(require_admin)):
 # ===================== Frontend SPA Serving =====================
 
 @app.get("/")
+@app.get("/api/index.py")
 def serve_index():
     return FileResponse(str(FRONTEND_DIR / "index.html"))
 
