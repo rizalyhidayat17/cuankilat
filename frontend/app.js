@@ -326,6 +326,157 @@ function selectProduct(id) {
   preloadSelectedImages();
 }
 
+// ===================== USER DIRECT UPLOAD & AUTO-GENERATE =====================
+function previewQuickFile(kind) {
+  const input = document.getElementById(kind === 'face' ? 'quick-face-file' : 'quick-product-file');
+  const preview = document.getElementById(kind === 'face' ? 'quick-face-preview' : 'quick-product-preview');
+  const placeholder = document.getElementById(kind === 'face' ? 'quick-face-placeholder' : 'quick-product-placeholder');
+  const filenameEl = document.getElementById(kind === 'face' ? 'quick-face-filename' : 'quick-product-filename');
+  const file = input?.files?.[0];
+  if (!file) return;
+
+  filenameEl.textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const dataUrl = ev.target.result;
+    preview.src = dataUrl;
+    preview.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+
+    // Immediately show in live canvas preview
+    const img = new Image();
+    img.onload = () => {
+      if (kind === 'face') state.faceImgObj = img;
+      else state.productImgObj = img;
+      drawPreviewFrame(0);
+    };
+    img.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
+
+  // Suggest product name from filename if empty
+  if (kind === 'product') {
+    const nameInput = document.getElementById('quick-product-name');
+    if (nameInput && !nameInput.value.trim()) {
+      const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      if (cleanName) nameInput.value = cleanName;
+    }
+  }
+}
+
+async function uploadSingleStudioAsset(kind, inputEl) {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  try {
+    toast(kind === 'face' ? 'Mengupload foto wajah Anda...' : 'Mengupload foto produk Anda...', 'info');
+    const fd = new FormData();
+    fd.append('image', file);
+    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    if (kind === 'face') {
+      fd.append('name', cleanName || 'Foto Wajah Saya');
+      const res = await api('/api/studio/upload-face', { method: 'POST', body: fd });
+      await loadStudioAssets();
+      selectFace(res.item.id);
+      toast('Foto wajah Anda berhasil diupload & dipilih!', 'success');
+    } else {
+      fd.append('name', cleanName || 'Produk Saya');
+      const res = await api('/api/studio/upload-product', { method: 'POST', body: fd });
+      await loadStudioAssets();
+      selectProduct(res.item.id);
+      toast('Foto produk Anda berhasil diupload & dipilih!', 'success');
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    inputEl.value = '';
+  }
+}
+
+async function uploadAndAutoGenerate() {
+  const faceFile = document.getElementById('quick-face-file')?.files?.[0];
+  const prodFile = document.getElementById('quick-product-file')?.files?.[0];
+  const autoGen = document.getElementById('quick-auto-generate')?.checked;
+
+  if (!faceFile && !prodFile) {
+    toast('Pilih minimal 1 foto (Foto Wajah atau Foto Produk) terlebih dahulu.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-quick-upload-generate');
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+
+  try {
+    let newFaceId = state.selectedFaceId;
+    let newProductId = state.selectedProductId;
+    let prodName = document.getElementById('quick-product-name').value.trim();
+    const prodPrice = document.getElementById('quick-product-price').value.trim();
+    const prodUsp = document.getElementById('quick-product-usp').value.trim();
+
+    if (faceFile) {
+      btn.innerHTML = '1/3 Mengupload Foto Wajah...';
+      const fdFace = new FormData();
+      fdFace.append('image', faceFile);
+      fdFace.append('name', faceFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Foto Wajah Saya');
+      const faceRes = await api('/api/studio/upload-face', { method: 'POST', body: fdFace });
+      newFaceId = faceRes.item.id;
+    }
+
+    if (prodFile) {
+      btn.innerHTML = '2/3 Mengupload Foto Produk...';
+      if (!prodName) {
+        prodName = prodFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Produk Unggulan';
+      }
+      const fdProd = new FormData();
+      fdProd.append('image', prodFile);
+      fdProd.append('name', prodName);
+      fdProd.append('price_label', prodPrice);
+      fdProd.append('usp', prodUsp);
+      const prodRes = await api('/api/studio/upload-product', { method: 'POST', body: fdProd });
+      newProductId = prodRes.item.id;
+    }
+
+    await loadStudioAssets();
+    if (newFaceId) selectFace(newFaceId);
+    if (newProductId) selectProduct(newProductId);
+
+    // Always auto-generate persuasive affiliate script for the uploaded product
+    btn.innerHTML = '3/3 Membuat Naskah & AI Dubbing...';
+    const scriptRes = await api('/api/studio/generate-script', {
+      method: 'POST',
+      body: {
+        product_id: state.selectedProductId,
+        product_name: prodName,
+        price_label: prodPrice,
+        usp: prodUsp,
+        tone: document.getElementById('studio-tone').value,
+        cta_text: document.getElementById('studio-cta').value,
+      },
+    });
+    document.getElementById('studio-script').value = scriptRes.script;
+    const activeProd = state.products.find((p) => p.id === state.selectedProductId);
+    document.getElementById('studio-title').value = `Iklan ${prodName || activeProd?.name || 'Produk AI'}`;
+    drawPreviewFrame(0);
+
+    // Clear file inputs so they don't accidentally re-upload
+    document.getElementById('quick-face-file').value = '';
+    document.getElementById('quick-product-file').value = '';
+
+    if (autoGen) {
+      toast('Foto berhasil diupload! Otomatis merender video & AI Dubbing...', 'info');
+      await generateVideo();
+    } else {
+      toast('Foto & naskah AI siap! Anda bisa edit naskah lalu klik Generate Video.', 'success');
+    }
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+    lucide.createIcons();
+  }
+}
+
 function preloadSelectedImages() {
   const face = state.faces.find((x) => x.id === state.selectedFaceId);
   const prod = state.products.find((x) => x.id === state.selectedProductId);

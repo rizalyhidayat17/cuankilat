@@ -1,3 +1,5 @@
+import base64
+import io
 import shutil
 import uuid
 from datetime import datetime
@@ -8,11 +10,12 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, sta
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from .ai_engine import generate_affiliate_script, synthesize_dubbing_audio
 from .auth import create_access_token, get_current_user, hash_password, require_admin, verify_password
-from .config import FACES_DIR, FRONTEND_DIR, PRODUCTS_DIR, UPLOADS_DIR, VIDEO_BASE_TOKEN_COST
+from .config import FACES_DIR, FRONTEND_DIR, IS_VERCEL, PRODUCTS_DIR, UPLOADS_DIR, VIDEO_BASE_TOKEN_COST
 from .database import get_db, init_db
 
 app = FastAPI(
@@ -126,10 +129,26 @@ def _save_upload_image(upload: UploadFile, dest_dir: Path, prefix: str) -> str:
     ext = Path(upload.filename or "").suffix.lower()
     if ext not in ALLOWED_IMAGE_EXTS:
         raise HTTPException(status_code=400, detail="Format gambar harus JPG, PNG, WEBP, atau GIF.")
+    raw_bytes = upload.file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="File gambar kosong.")
+
+    # On Vercel serverless, store compressed JPEG data URL so images never 404 across cold instances
+    if IS_VERCEL:
+        try:
+            img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+            img.thumbnail((800, 800))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=82)
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            return f"data:image/jpeg;base64,{b64}"
+        except Exception:
+            b64 = base64.b64encode(raw_bytes).decode("ascii")
+            return f"data:image/png;base64,{b64}"
+
     filename = f"{prefix}_{uuid.uuid4().hex[:12]}{ext}"
     dest = dest_dir / filename
-    with dest.open("wb") as buffer:
-        shutil.copyfileobj(upload.file, buffer)
+    dest.write_bytes(raw_bytes)
     rel_folder = dest_dir.name
     return f"/uploads/{rel_folder}/{filename}"
 
@@ -288,7 +307,50 @@ def my_subscriptions(user: dict = Depends(get_current_user)):
     }
 
 
-# ===================== Creator Studio (AI Script, Dubbing, Video) =====================
+# ===================== Creator Studio (Upload, AI Script, Dubbing, Video) =====================
+
+@app.post("/api/studio/upload-face")
+def studio_upload_face(
+    image: UploadFile = File(...),
+    name: str = Form("Foto Wajah Saya"),
+    gender: str = Form("Female"),
+    style: str = Form("Custom Upload"),
+    user: dict = Depends(get_current_user),
+):
+    image_url = _save_upload_image(image, FACES_DIR, "user_face")
+    now = datetime.utcnow().isoformat()
+    clean_name = (name or "").strip() or "Foto Wajah Saya"
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO face_avatars (name, gender, style, image_url, uploaded_by, is_public, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, 0, 1, ?)""",
+            (clean_name, gender.strip(), style.strip(), image_url, user["id"], now),
+        )
+        row = dict(conn.execute("SELECT * FROM face_avatars WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Foto wajah Anda berhasil diupload!", "item": row}
+
+
+@app.post("/api/studio/upload-product")
+def studio_upload_product(
+    image: UploadFile = File(...),
+    name: str = Form("Produk Saya"),
+    category: str = Form("Produk Pilihan"),
+    price_label: str = Form(""),
+    usp: str = Form(""),
+    user: dict = Depends(get_current_user),
+):
+    image_url = _save_upload_image(image, PRODUCTS_DIR, "user_prod")
+    now = datetime.utcnow().isoformat()
+    clean_name = (name or "").strip() or "Produk Saya"
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO products (name, category, price_label, usp, affiliate_url, image_url, uploaded_by, is_public, is_active, created_at)
+               VALUES (?, ?, ?, ?, '', ?, ?, 0, 1, ?)""",
+            (clean_name, category.strip(), price_label.strip(), usp.strip(), image_url, user["id"], now),
+        )
+        row = dict(conn.execute("SELECT * FROM products WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Foto produk Anda berhasil diupload!", "item": row}
+
 
 @app.post("/api/studio/generate-script")
 def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_current_user)):

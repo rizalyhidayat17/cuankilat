@@ -254,26 +254,105 @@
           <div class="grid lg:grid-cols-12 gap-6 items-start">
             <!-- Left Builder Controls -->
             <div class="lg:col-span-7 space-y-5">
+              <!-- EXPRESS: Upload Own Face + Own Product & Auto-Generate Video -->
+              <div class="glass-card rounded-2xl p-5 border border-indigo-500/35 bg-gradient-to-br from-indigo-950/40 via-slate-900/80 to-pink-950/30 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="font-extrabold text-sm flex items-center gap-2 text-white">
+                      <span class="w-6 h-6 rounded-lg gradient-btn flex items-center justify-center">
+                        <i data-lucide="zap" class="w-3.5 h-3.5 text-white"></i>
+                      </span>
+                      Mode Cepat: Upload Foto Sendiri & Otomatis Generate Video
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Unggah foto wajah Anda dan foto produk Anda — AI langsung buatkan naskah, dubbing, dan video otomatis.</p>
+                  </div>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <!-- Dropzone Face -->
+                  <label class="block p-3 rounded-xl bg-slate-900/90 border border-dashed border-indigo-400/40 hover:border-indigo-400 cursor-pointer transition">
+                    <div class="flex items-center gap-3">
+                      <img id="quick-face-preview" class="hidden w-14 h-14 rounded-xl object-cover border border-indigo-400/50 shrink-0" />
+                      <div id="quick-face-placeholder" class="w-14 h-14 rounded-xl bg-indigo-500/15 text-indigo-300 flex items-center justify-center shrink-0">
+                        <i data-lucide="user-round-plus" class="w-6 h-6"></i>
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-100">1. Upload Foto Wajah Sendiri</p>
+                        <p id="quick-face-filename" class="text-[11px] text-slate-400 truncate">Klik pilih JPG / PNG / WEBP</p>
+                      </div>
+                    </div>
+                    <input type="file" id="quick-face-file" accept="image/*" class="hidden" onchange="previewQuickFile('face')" />
+                  </label>
+
+                  <!-- Dropzone Product -->
+                  <label class="block p-3 rounded-xl bg-slate-900/90 border border-dashed border-pink-400/40 hover:border-pink-400 cursor-pointer transition">
+                    <div class="flex items-center gap-3">
+                      <img id="quick-product-preview" class="hidden w-14 h-14 rounded-xl object-cover border border-pink-400/50 shrink-0" />
+                      <div id="quick-product-placeholder" class="w-14 h-14 rounded-xl bg-pink-500/15 text-pink-300 flex items-center justify-center shrink-0">
+                        <i data-lucide="package-plus" class="w-6 h-6"></i>
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-100">2. Upload Foto Produk Sendiri</p>
+                        <p id="quick-product-filename" class="text-[11px] text-slate-400 truncate">Klik pilih JPG / PNG / WEBP</p>
+                      </div>
+                    </div>
+                    <input type="file" id="quick-product-file" accept="image/*" class="hidden" onchange="previewQuickFile('product')" />
+                  </label>
+                </div>
+
+                <div class="grid sm:grid-cols-3 gap-2.5">
+                  <input type="text" id="quick-product-name" placeholder="Nama Produk (mis: Serum Vit C)"
+                    class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+                  <input type="text" id="quick-product-price" placeholder="Harga Promo (mis: Rp 79.000)"
+                    class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+                  <input type="text" id="quick-product-usp" placeholder="Keunggulan singkat (opsional)"
+                    class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="quick-auto-generate" checked class="rounded accent-indigo-500 w-4 h-4" />
+                    <span>Otomatis buat naskah, AI dubbing & render video (-10 Token)</span>
+                  </label>
+                  <button type="button" id="btn-quick-upload-generate" onclick="uploadAndAutoGenerate()"
+                    class="px-5 py-2.5 rounded-xl gradient-btn text-white font-bold text-xs flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i> Upload & Otomatis Generate Video
+                  </button>
+                </div>
+              </div>
+
               <!-- Step 1: Select Face -->
               <div class="glass-card rounded-2xl p-5">
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 class="font-bold text-sm flex items-center gap-2">
                     <span class="w-6 h-6 rounded-full bg-indigo-600 text-xs flex items-center justify-center">1</span>
                     Pilih Foto Wajah AI (Presenter / Talent)
                   </h3>
-                  <span class="text-xs text-slate-400" id="selected-face-label">Belum dipilih</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400" id="selected-face-label">Belum dipilih</span>
+                    <label class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold cursor-pointer flex items-center gap-1">
+                      <i data-lucide="upload" class="w-3 h-3"></i> Upload Wajah
+                      <input type="file" accept="image/*" class="hidden" onchange="uploadSingleStudioAsset('face', this)" />
+                    </label>
+                  </div>
                 </div>
                 <div id="studio-face-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
               </div>
 
               <!-- Step 2: Select Product -->
               <div class="glass-card rounded-2xl p-5">
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 class="font-bold text-sm flex items-center gap-2">
                     <span class="w-6 h-6 rounded-full bg-pink-600 text-xs flex items-center justify-center">2</span>
                     Pilih Foto Produk
                   </h3>
-                  <span class="text-xs text-slate-400" id="selected-product-label">Belum dipilih</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400" id="selected-product-label">Belum dipilih</span>
+                    <label class="px-2.5 py-1 rounded-lg bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/30 text-pink-200 text-[11px] font-semibold cursor-pointer flex items-center gap-1">
+                      <i data-lucide="upload" class="w-3 h-3"></i> Upload Produk
+                      <input type="file" accept="image/*" class="hidden" onchange="uploadSingleStudioAsset('product', this)" />
+                    </label>
+                  </div>
                 </div>
                 <div id="studio-product-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
               </div>
