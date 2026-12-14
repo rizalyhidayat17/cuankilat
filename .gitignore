@@ -1,0 +1,24 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.local
+
+# Local SQLite database & generated runtime uploads
+cuankilat.db
+*.db-journal
+uploads/audio/*.mp3
+uploads/faces/face_*
+uploads/products/prod_*
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Vercel
+.vercel/

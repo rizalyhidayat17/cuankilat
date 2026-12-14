@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CuanKilat AI — Studio Konten Produk Iklan & Affiliate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- ===================== AUTH VIEW ===================== -->
+  <section id="auth-view" class="min-h-screen flex items-center justify-center p-4 md:p-8 relative overflow-hidden">
+    <div class="absolute inset-0 pointer-events-none">
+      <div class="absolute -top-32 -left-32 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl"></div>
+      <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-pink-600/20 rounded-full blur-3xl"></div>
+    </div>
+
+    <div class="w-full max-w-5xl grid md:grid-cols-12 gap-6 items-stretch relative z-10">
+      <!-- Left Hero -->
+      <div class="md:col-span-6 glass-card rounded-3xl p-8 flex flex-col justify-between">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold mb-6">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            AI Video Ads & Affiliate Studio
+          </div>
+          <h1 class="text-3xl md:text-4xl font-extrabold leading-tight mb-4">
+            Bikin Video Iklan Produk <span class="gradient-text">CuanKilat</span> dengan AI
+          </h1>
+          <p class="text-slate-400 text-sm leading-relaxed mb-6">
+            Gabungkan <strong>Foto Wajah AI</strong>, <strong>Foto Produk</strong>, naskah iklan persuasif, dan <strong>AI Dubbing Neural Indonesia</strong> dalam hitungan detik untuk TikTok, Reels, dan Shopee Affiliate.
+          </p>
+
+          <div class="space-y-3 text-sm">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                <i data-lucide="user-round" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="font-semibold text-slate-200">Upload Foto Wajah & Produk</p>
+                <p class="text-xs text-slate-400">Admin dapat mengelola katalog AI Talent & produk siap pakai.</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-lg bg-pink-500/20 text-pink-300 flex items-center justify-center shrink-0">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="font-semibold text-slate-200">AI Dubbing Suara Natural Indonesia</p>
+                <p class="text-xs text-slate-400">Dubbing otomatis dengan intonasi UGC, Hard Selling, hingga FOMO.</p>
+              </div>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                <i data-lucide="coins" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="font-semibold text-slate-200">Sistem Langganan Token Terkontrol Admin</p>
+                <p class="text-xs text-slate-400">Pihak luar wajib registrasi & berlangganan token dari Admin untuk render video.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-5 border-t border-slate-800">
+          <p class="text-xs text-slate-400 mb-2.5 font-medium">Akses Cepat Demo:</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="quickLogin('admin@cuankilat.ai', 'admin123')"
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Login Demo Admin
+            </button>
+            <button type="button" onclick="quickLogin('creator@cuankilat.ai', 'creator123')"
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-pink-300 flex items-center gap-1.5">
+              <i data-lucide="video" class="w-3.5 h-3.5"></i> Login Demo Creator (0 Token)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Auth Form -->
+      <div class="md:col-span-6 glass-card rounded-3xl p-8 flex flex-col justify-center">
+        <div class="flex bg-slate-900/90 p-1 rounded-2xl mb-6 border border-slate-800">
+          <button id="tab-login-btn" onclick="switchAuthTab('login')"
+            class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white transition">Masuk</button>
+          <button id="tab-register-btn" onclick="switchAuthTab('register')"
+            class="flex-1 py-2.5 rounded-xl text-sm font-semibold text-slate-400 hover:text-white transition">Daftar Akun Baru</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Email</label>
+            <input type="email" id="login-email" required placeholder="nama@email.com"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
+            <input type="password" id="login-password" required placeholder="••••••••"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-xl gradient-btn text-white font-bold text-sm">
+            Masuk ke Studio
+          </button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" class="space-y-4 hidden">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Nama Lengkap</label>
+            <input type="text" id="reg-name" required placeholder="Contoh: Budi Santoso"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Nama Toko / Channel Affiliate</label>
+            <input type="text" id="reg-business" placeholder="Contoh: Budi Racun Shopee"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Email</label>
+            <input type="email" id="reg-email" required placeholder="budi@email.com"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password (min. 6 karakter)</label>
+            <input type="password" id="reg-password" required minlength="6" placeholder="••••••••"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 flex items-start gap-2">
+            <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <span>Akun baru dimulai dengan <strong>0 Token</strong>. Setelah mendaftar, ajukan langganan token ke Admin untuk mulai membuat video AI.</span>
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-xl gradient-btn text-white font-bold text-sm">
+            Daftar Sekarang
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MAIN APP SHELL ===================== -->
+  <section id="app-view" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navbar -->
+    <header class="sticky top-0 z-30 glass-card border-b border-slate-800/80 px-4 md:px-6 py-3 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl gradient-btn flex items-center justify-center shadow-lg">
+          <i data-lucide="clapperboard" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <span class="font-extrabold text-base tracking-tight">CuanKilat <span class="gradient-text">AI</span></span>
+          <p class="text-[11px] text-slate-400 leading-none">Affiliate & Product Video Studio</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Token Balance Pill -->
+        <button onclick="navigate('subscription')"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 transition">
+          <i data-lucide="coins" class="w-4 h-4 text-amber-400"></i>
+          <span class="text-xs font-bold text-amber-200"><span id="nav-token-balance">0</span> Token</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-semibold">+ Isi</span>
+        </button>
+
+        <!-- User Info -->
+        <div class="hidden sm:flex items-center gap-2.5 pl-2 border-l border-slate-800">
+          <div class="text-right">
+            <p id="nav-user-name" class="text-xs font-bold text-slate-100 leading-tight">-</p>
+            <span id="nav-user-role" class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold uppercase">USER</span>
+          </div>
+        </div>
+
+        <button onclick="logout()" title="Keluar"
+          class="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700/70 transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="flex flex-1 flex-col md:flex-row">
+      <!-- Sidebar -->
+      <aside class="w-full md:w-64 bg-slate-950/70 border-b md:border-b-0 md:border-r border-slate-800/80 p-3 flex md:flex-col gap-1 overflow-x-auto shrink-0">
+        <p class="hidden md:block text-[10px] uppercase tracking-wider text-slate-500 font-bold px-3 pt-2 pb-1">Creator Studio</p>
+        <button data-nav="studio" onclick="navigate('studio')" class="nav-item active flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+          <i data-lucide="wand-2" class="w-4 h-4"></i> Buat Video AI
+        </button>
+        <button data-nav="videos" onclick="navigate('videos')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+          <i data-lucide="film" class="w-4 h-4"></i> Galeri Video
+        </button>
+        <button data-nav="subscription" onclick="navigate('subscription')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+          <i data-lucide="credit-card" class="w-4 h-4"></i> Langganan Token
+        </button>
+
+        <!-- Admin Menu -->
+        <div id="admin-nav-group" class="hidden md:mt-4 md:pt-4 md:border-t border-slate-800/80 flex md:flex-col gap-1">
+          <p class="hidden md:block text-[10px] uppercase tracking-wider text-indigo-400 font-bold px-3 pb-1">Admin Dashboard</p>
+          <button data-nav="admin-overview" onclick="navigate('admin-overview')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Ringkasan Admin
+          </button>
+          <button data-nav="admin-faces" onclick="navigate('admin-faces')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> Upload Foto Wajah
+          </button>
+          <button data-nav="admin-products" onclick="navigate('admin-products')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="package-plus" class="w-4 h-4"></i> Upload Foto Produk
+          </button>
+          <button data-nav="admin-dubbing" onclick="navigate('admin-dubbing')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="audio-waveform" class="w-4 h-4"></i> Kelola AI Dubbing
+          </button>
+          <button data-nav="admin-subs" onclick="navigate('admin-subs')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="badge-check" class="w-4 h-4"></i> Langganan & Token
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="flex-1 p-4 md:p-6 overflow-y-auto">
+
+        <!-- ==================== PAGE: AI VIDEO STUDIO ==================== -->
+        <div id="page-studio" class="page-section space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-extrabold">AI Video Content Studio</h2>
+              <p class="text-sm text-slate-400">Pilih foto wajah AI, foto produk, atur AI dubbing, lalu render video iklan affiliate Anda.</p>
+            </div>
+            <div class="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">
+              Biaya Render: <strong class="text-amber-400">10 Token / Video</strong>
+            </div>
+          </div>
+
+          <!-- Low Token Alert -->
+          <div id="studio-token-warning" class="hidden p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+                <i data-lucide="lock" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="font-bold text-amber-200 text-sm">Saldo Token Anda Belum Mencukupi</p>
+                <p class="text-xs text-amber-100/80">Anda membutuhkan minimal 10 token untuk generate video AI. Silakan buat langganan token ke Admin terlebih dahulu.</p>
+              </div>
+            </div>
+            <button onclick="navigate('subscription')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">
+              Ajukan Langganan Token →
+            </button>
+          </div>
+
+          <div class="grid lg:grid-cols-12 gap-6 items-start">
+            <!-- Left Builder Controls -->
+            <div class="lg:col-span-7 space-y-5">
+              <!-- Step 1: Select Face -->
+              <div class="glass-card rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="font-bold text-sm flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-xs flex items-center justify-center">1</span>
+                    Pilih Foto Wajah AI (Presenter / Talent)
+                  </h3>
+                  <span class="text-xs text-slate-400" id="selected-face-label">Belum dipilih</span>
+                </div>
+                <div id="studio-face-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+              </div>
+
+              <!-- Step 2: Select Product -->
+              <div class="glass-card rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-3">
+                  <h3 class="font-bold text-sm flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-full bg-pink-600 text-xs flex items-center justify-center">2</span>
+                    Pilih Foto Produk
+                  </h3>
+                  <span class="text-xs text-slate-400" id="selected-product-label">Belum dipilih</span>
+                </div>
+                <div id="studio-product-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+              </div>
+
+              <!-- Step 3: Script & AI Dubbing -->
+              <div class="glass-card rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="font-bold text-sm flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-full bg-amber-500 text-slate-950 text-xs flex items-center justify-center font-bold">3</span>
+                    Naskah Iklan & AI Dubbing
+                  </h3>
+                  <div class="flex items-center gap-2">
+                    <select id="studio-tone" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs">
+                      <option value="ugc">Gaya UGC Review Jujur</option>
+                      <option value="hardsell">Gaya Hard Selling Ads</option>
+                      <option value="problem_solution">Gaya Problem - Solution</option>
+                      <option value="fomo">Gaya Flash Sale FOMO</option>
+                    </select>
+                    <button type="button" onclick="autoGenerateScript()"
+                      class="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-xs font-semibold flex items-center gap-1.5">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Buat Naskah AI
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Judul Konten Video</label>
+                    <input type="text" id="studio-title" placeholder="Contoh: Iklan Serum Vit C FYP"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500" />
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Teks Tombol CTA (Banner)</label>
+                    <input type="text" id="studio-cta" value="Cek Keranjang Kuning Sekarang!"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500" />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Naskah Voiceover / AI Dubbing</label>
+                  <textarea id="studio-script" rows="4" placeholder="Tulis naskah iklan atau klik 'Buat Naskah AI' di atas..."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+
+                <div class="grid sm:grid-cols-3 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="block text-xs text-slate-400 mb-1">Suara AI Dubbing</label>
+                    <select id="studio-voice" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm"></select>
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Rasio Video</label>
+                    <select id="studio-aspect" onchange="updateCanvasDimensions()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm">
+                      <option value="9:16">9:16 (TikTok / Reels)</option>
+                      <option value="1:1">1:1 (Feed IG / FB)</option>
+                      <option value="16:9">16:9 (YouTube Ads)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Preview Audio & Generate CTA -->
+                <div class="flex flex-wrap items-center gap-3 pt-2">
+                  <button type="button" id="btn-preview-dub" onclick="previewDubbing()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-2">
+                    <i data-lucide="volume-2" class="w-4 h-4 text-pink-400"></i> Test Suara AI Dubbing (Gratis)
+                  </button>
+                  <button type="button" id="btn-generate-video" onclick="generateVideo()"
+                    class="flex-1 py-3 px-5 rounded-xl gradient-btn text-white font-bold text-sm flex items-center justify-center gap-2">
+                    <i data-lucide="clapperboard" class="w-4 h-4"></i> Generate Video Konten AI (-10 Token)
+                  </button>
+                </div>
+
+                <audio id="studio-audio-preview" controls class="w-full hidden mt-2"></audio>
+              </div>
+            </div>
+
+            <!-- Right Live Video Preview & Exporter -->
+            <div class="lg:col-span-5 glass-card rounded-2xl p-5 sticky top-20">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-sm flex items-center gap-2">
+                  <i data-lucide="monitor-play" class="w-4 h-4 text-indigo-400"></i>
+                  Preview & Render Video AI
+                </h3>
+                <span id="player-status" class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Siap Preview</span>
+              </div>
+
+              <div class="canvas-stage rounded-2xl p-3 flex items-center justify-center overflow-hidden">
+                <canvas id="video-canvas" width="360" height="640" class="rounded-xl shadow-2xl max-h-[520px] w-auto"></canvas>
+              </div>
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" id="btn-play-canvas" onclick="togglePlayVideo()"
+                  class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2">
+                  <i data-lucide="play" class="w-4 h-4"></i> Putar Preview + Dubbing
+                </button>
+                <button type="button" id="btn-export-webm" onclick="exportCanvasVideo()"
+                  class="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2">
+                  <i data-lucide="download" class="w-4 h-4"></i> Export Video (.webm)
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-2.5 text-center">
+                Preview memadukan Foto Wajah AI (animasi berbicara), Foto Produk, Subtitle Dinamis, CTA Affiliate, & AI Dubbing MP3.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== PAGE: VIDEO GALLERY ==================== -->
+        <div id="page-videos" class="page-section hidden space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-2xl font-extrabold">Galeri Video Konten AI</h2>
+              <p class="text-sm text-slate-400">Semua video produk yang sudah Anda generate siap diputar ulang atau diexport.</p>
+            </div>
+            <button onclick="navigate('studio')" class="px-4 py-2.5 rounded-xl gradient-btn text-xs font-bold text-white flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> Buat Video Baru
+            </button>
+          </div>
+          <div id="videos-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- ==================== PAGE: TOKEN SUBSCRIPTION ==================== -->
+        <div id="page-subscription" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Langganan Token AI</h2>
+            <p class="text-sm text-slate-400">Pilih paket token lalu ajukan ke Admin. Setelah Admin menyetujui, token otomatis masuk ke saldo Anda.</p>
+          </div>
+
+          <div id="packages-grid" class="grid md:grid-cols-3 gap-4"></div>
+
+          <div class="grid lg:grid-cols-2 gap-6">
+            <!-- My Requests -->
+            <div class="glass-card rounded-2xl p-5">
+              <h3 class="font-bold text-sm mb-3 flex items-center gap-2">
+                <i data-lucide="clock" class="w-4 h-4 text-indigo-400"></i> Status Permintaan Langganan Saya
+              </h3>
+              <div id="my-sub-requests" class="space-y-3"></div>
+            </div>
+
+            <!-- Token Ledger -->
+            <div class="glass-card rounded-2xl p-5">
+              <h3 class="font-bold text-sm mb-3 flex items-center gap-2">
+                <i data-lucide="receipt" class="w-4 h-4 text-amber-400"></i> Riwayat Mutasi Token
+              </h3>
+              <div id="my-token-txs" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== ADMIN: OVERVIEW ==================== -->
+        <div id="page-admin-overview" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Admin Dashboard — Ringkasan</h2>
+            <p class="text-sm text-slate-400">Pantau aktivitas creator, persetujuan langganan token, dan katalog aset AI.</p>
+          </div>
+          <div id="admin-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+          <div class="glass-card rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-sm">Permintaan Langganan Token Menunggu Persetujuan</h3>
+              <button onclick="navigate('admin-subs')" class="text-xs text-indigo-400 hover:underline">Kelola Semua →</button>
+            </div>
+            <div id="admin-overview-pending" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- ==================== ADMIN: UPLOAD FACES ==================== -->
+        <div id="page-admin-faces" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Upload & Kelola Foto Wajah AI</h2>
+            <p class="text-sm text-slate-400">Upload foto wajah talent/presenter agar bisa digunakan untuk pembuatan video konten produk.</p>
+          </div>
+
+          <form id="admin-face-form" class="glass-card rounded-2xl p-5 grid md:grid-cols-4 gap-4 items-end">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nama Talent / Avatar</label>
+              <input type="text" id="face-name" required placeholder="Contoh: Sinta — Host TikTok"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Gender</label>
+              <select id="face-gender" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm">
+                <option value="Female">Wanita</option>
+                <option value="Male">Pria</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Gaya / Karakter</label>
+              <input type="text" id="face-style" value="UGC Affiliate" placeholder="Contoh: Ramah, Profesional"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">File Foto Wajah (JPG/PNG/WEBP)</label>
+              <input type="file" id="face-file" accept="image/*" required
+                class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white file:font-semibold" />
+            </div>
+            <div class="md:col-span-4 flex justify-end">
+              <button type="submit" class="px-5 py-2.5 rounded-xl gradient-btn text-white text-xs font-bold flex items-center gap-2">
+                <i data-lucide="upload" class="w-4 h-4"></i> Upload Foto Wajah AI
+              </button>
+            </div>
+          </form>
+
+          <div id="admin-faces-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <!-- ==================== ADMIN: UPLOAD PRODUCTS ==================== -->
+        <div id="page-admin-products" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Upload & Kelola Foto Produk</h2>
+            <p class="text-sm text-slate-400">Upload foto produk beserta harga & keunggulan (USP) untuk bahan video iklan affiliate.</p>
+          </div>
+
+          <form id="admin-product-form" class="glass-card rounded-2xl p-5 grid md:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nama Produk</label>
+              <input type="text" id="prod-name" required placeholder="Contoh: Sunscreen UV Shield SPF 50"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Kategori</label>
+              <select id="prod-category" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm">
+                <option>Skincare</option>
+                <option>Fashion</option>
+                <option>Gadget</option>
+                <option>Makanan & Minuman</option>
+                <option>Kesehatan</option>
+                <option>Rumah Tangga</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Label Harga / Promo</label>
+              <input type="text" id="prod-price" placeholder="Contoh: Rp 65.000"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Keunggulan Produk (USP untuk AI Script)</label>
+              <input type="text" id="prod-usp" placeholder="Contoh: Tidak lengket, no whitecast, melindungi 12 jam"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Foto Produk (JPG/PNG/WEBP)</label>
+              <input type="file" id="prod-file" accept="image/*" required
+                class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-pink-600 file:text-white file:font-semibold" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Link Affiliate (Opsional)</label>
+              <input type="url" id="prod-url" placeholder="https://shopee.co.id/..."
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div class="flex items-end justify-end">
+              <button type="submit" class="w-full md:w-auto px-5 py-2.5 rounded-xl gradient-btn text-white text-xs font-bold flex items-center justify-center gap-2">
+                <i data-lucide="upload" class="w-4 h-4"></i> Upload Foto Produk
+              </button>
+            </div>
+          </form>
+
+          <div id="admin-products-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <!-- ==================== ADMIN: AI DUBBING ==================== -->
+        <div id="page-admin-dubbing" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Kelola Preset AI Dubbing</h2>
+            <p class="text-sm text-slate-400">Kelola daftar suara AI Neural yang tersedia bagi creator saat membuat dubbing video produk.</p>
+          </div>
+
+          <form id="admin-voice-form" class="glass-card rounded-2xl p-5 grid md:grid-cols-5 gap-3 items-end">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Kode Neural Voice</label>
+              <input type="text" id="voice-code" required placeholder="id-ID-GadisNeural"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nama Tampilan</label>
+              <input type="text" id="voice-name" required placeholder="Nadia — Promo Cepat"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Bahasa</label>
+              <select id="voice-lang" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm">
+                <option value="id-ID">Indonesia (id-ID)</option>
+                <option value="en-US">English (en-US)</option>
+                <option value="ms-MY">Melayu (ms-MY)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Karakter Suara</label>
+              <input type="text" id="voice-style" placeholder="Ceria, Cepat, Persuasif"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+            </div>
+            <button type="submit" class="py-2.5 px-4 rounded-xl gradient-btn text-white text-xs font-bold">
+              + Tambah Suara AI
+            </button>
+          </form>
+
+          <div id="admin-voices-list" class="grid sm:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- ==================== ADMIN: SUBSCRIPTIONS & USERS ==================== -->
+        <div id="page-admin-subs" class="page-section hidden space-y-6">
+          <div>
+            <h2 class="text-2xl font-extrabold">Persetujuan Langganan & Manajemen Token User</h2>
+            <p class="text-sm text-slate-400">Setujui permintaan langganan token dari pihak luar atau berikan token secara langsung.</p>
+          </div>
+
+          <!-- Subscription Requests Table -->
+          <div class="glass-card rounded-2xl p-5">
+            <h3 class="font-bold text-sm mb-4">Daftar Permintaan Langganan Token</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="py-2.5 pr-3">User / Toko</th>
+                    <th class="py-2.5 pr-3">Paket</th>
+                    <th class="py-2.5 pr-3">Token</th>
+                    <th class="py-2.5 pr-3">Harga</th>
+                    <th class="py-2.5 pr-3">Pembayaran & Catatan</th>
+                    <th class="py-2.5 pr-3">Status</th>
+                    <th class="py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-subs-tbody" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Users Table with Manual Token Grant -->
+          <div class="glass-card rounded-2xl p-5">
+            <h3 class="font-bold text-sm mb-4">Daftar Pengguna Terdaftar & Top-Up Token Manual</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="py-2.5 pr-3">Nama & Email</th>
+                    <th class="py-2.5 pr-3">Toko / Channel</th>
+                    <th class="py-2.5 pr-3">Role</th>
+                    <th class="py-2.5 pr-3">Video Dibuat</th>
+                    <th class="py-2.5 pr-3">Saldo Token</th>
+                    <th class="py-2.5 text-right">Tambah / Kurangi Token</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-tbody" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Create Token Package -->
+          <div class="glass-card rounded-2xl p-5">
+            <h3 class="font-bold text-sm mb-3">Buat Paket Langganan Token Baru</h3>
+            <form id="admin-pkg-form" class="grid md:grid-cols-5 gap-3 items-end">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Nama Paket</label>
+                <input type="text" id="pkg-name" required placeholder="Contoh: Bisnis 500"
+                  class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Jumlah Token</label>
+                <input type="number" id="pkg-tokens" required min="10" placeholder="500"
+                  class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Harga (Rp)</label>
+                <input type="number" id="pkg-price" required min="0" placeholder="299000"
+                  class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Deskripsi Singkat</label>
+                <input type="text" id="pkg-desc" placeholder="Untuk 50 video iklan AI"
+                  class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs" />
+              </div>
+              <button type="submit" class="py-2.5 px-4 rounded-xl gradient-btn text-white text-xs font-bold">+ Tambah Paket</button>
+            </form>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </section>
+
+  <!-- Subscription Request Modal -->
+  <div id="sub-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-6 max-w-md w-full space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Ajukan Langganan Token ke Admin</h3>
+        <button onclick="closeSubModal()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="sub-modal-summary" class="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs"></div>
+      <form id="sub-request-form" class="space-y-3">
+        <input type="hidden" id="sub-pkg-id" />
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Metode Pembayaran</label>
+          <select id="sub-payment-method" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm">
+            <option>Transfer Bank BCA</option>
+            <option>Transfer Bank Mandiri</option>
+            <option>QRIS</option>
+            <option>GoPay / OVO / DANA</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Catatan / Bukti Transfer / No. WhatsApp</label>
+          <textarea id="sub-payment-note" rows="3" required placeholder="Contoh: Sudah transfer atas nama Budi, WA 0812xxxx"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm"></textarea>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl gradient-btn text-white font-bold text-sm">
+          Kirim Permintaan Langganan
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

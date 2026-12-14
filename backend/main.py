@@ -1,0 +1,690 @@
+import shutil
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .ai_engine import generate_affiliate_script, synthesize_dubbing_audio
+from .auth import create_access_token, get_current_user, hash_password, require_admin, verify_password
+from .config import FACES_DIR, FRONTEND_DIR, PRODUCTS_DIR, UPLOADS_DIR, VIDEO_BASE_TOKEN_COST
+from .database import get_db, init_db
+
+app = FastAPI(
+    title="CuanKilat AI — Affiliate & Ads Video Studio API",
+    version="1.0.0",
+    description="Backend API untuk pembuatan konten video produk AI (Avatar Wajah, Foto Produk, AI Dubbing, Sistem Token & Langganan Admin).",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def on_startup():
+    init_db()
+
+
+# Ensure database and sample assets are initialized (important for serverless cold starts like Vercel)
+init_db()
+
+# Serve uploaded images & generated dubbing audio
+app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+
+
+# ===================== Pydantic Schemas =====================
+
+class RegisterPayload(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=6, max_length=100)
+    business_name: str = ""
+
+
+class LoginPayload(BaseModel):
+    email: str
+    password: str
+
+
+class SubscriptionRequestPayload(BaseModel):
+    package_id: int
+    payment_method: str = "Transfer Bank / QRIS"
+    payment_note: str = ""
+
+
+class ReviewSubscriptionPayload(BaseModel):
+    admin_note: str = ""
+
+
+class GrantTokenPayload(BaseModel):
+    amount: int
+    description: str = "Penambahan token manual oleh Admin"
+
+
+class PackageCreatePayload(BaseModel):
+    name: str = Field(..., min_length=2)
+    description: str = ""
+    tokens: int = Field(..., gt=0)
+    price_idr: int = Field(..., ge=0)
+    badge: str = ""
+
+
+class VoiceCreatePayload(BaseModel):
+    code: str = Field(..., min_length=3)
+    name: str = Field(..., min_length=2)
+    language: str = "id-ID"
+    gender: str = "Female"
+    style: str = ""
+    default_rate: str = "+0%"
+    default_pitch: str = "+0Hz"
+
+
+class ScriptGenPayload(BaseModel):
+    product_id: Optional[int] = None
+    product_name: str = ""
+    usp: str = ""
+    price_label: str = ""
+    tone: str = "ugc"
+    cta_text: str = "Klik keranjang kuning sekarang sebelum promo habis!"
+
+
+class DubbingPreviewPayload(BaseModel):
+    script: str = Field(..., min_length=5, max_length=1500)
+    voice_code: str = "id-ID-GadisNeural"
+    rate: str = "+0%"
+    pitch: str = "+0Hz"
+
+
+class VideoCreatePayload(BaseModel):
+    title: str = Field(..., min_length=2, max_length=150)
+    face_id: int
+    product_id: int
+    voice_code: str = "id-ID-GadisNeural"
+    rate: str = "+0%"
+    pitch: str = "+0Hz"
+    script: str = Field(..., min_length=5, max_length=2000)
+    aspect_ratio: str = "9:16"
+    cta_text: str = "Cek Keranjang Kuning Sekarang!"
+
+
+# ===================== Helpers =====================
+
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def _save_upload_image(upload: UploadFile, dest_dir: Path, prefix: str) -> str:
+    ext = Path(upload.filename or "").suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Format gambar harus JPG, PNG, WEBP, atau GIF.")
+    filename = f"{prefix}_{uuid.uuid4().hex[:12]}{ext}"
+    dest = dest_dir / filename
+    with dest.open("wb") as buffer:
+        shutil.copyfileobj(upload.file, buffer)
+    rel_folder = dest_dir.name
+    return f"/uploads/{rel_folder}/{filename}"
+
+
+# ===================== Auth Endpoints =====================
+
+@app.post("/api/auth/register")
+def register(payload: RegisterPayload):
+    email = payload.email.strip().lower()
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=400, detail="Email sudah terdaftar. Silakan login.")
+        cur = conn.execute(
+            """INSERT INTO users (name, email, password_hash, business_name, role, token_balance, is_active, created_at)
+               VALUES (?, ?, ?, ?, 'user', 0, 1, ?)""",
+            (payload.name.strip(), email, hash_password(payload.password), payload.business_name.strip(), now),
+        )
+        user_id = cur.lastrowid
+        user = dict(
+            conn.execute(
+                "SELECT id, name, email, business_name, role, token_balance, is_active, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        )
+    token = create_access_token(user["id"], user["email"], user["role"])
+    return {"access_token": token, "token_type": "bearer", "user": user}
+
+
+@app.post("/api/auth/login")
+def login(payload: LoginPayload):
+    email = payload.email.strip().lower()
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if not row or not verify_password(payload.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email atau password salah.")
+    if not row["is_active"]:
+        raise HTTPException(status_code=403, detail="Akun Anda sedang dinonaktifkan oleh Admin.")
+    user = {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "business_name": row["business_name"],
+        "role": row["role"],
+        "token_balance": row["token_balance"],
+        "is_active": row["is_active"],
+        "created_at": row["created_at"],
+    }
+    token = create_access_token(user["id"], user["email"], user["role"])
+    return {"access_token": token, "token_type": "bearer", "user": user}
+
+
+@app.get("/api/auth/me")
+def me(user: dict = Depends(get_current_user)):
+    return {"user": user, "video_token_cost": VIDEO_BASE_TOKEN_COST}
+
+
+# ===================== Public / Shared Assets =====================
+
+@app.get("/api/assets/faces")
+def list_faces(user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT f.*, u.name AS uploader_name
+               FROM face_avatars f
+               LEFT JOIN users u ON u.id = f.uploaded_by
+               WHERE f.is_active = 1 AND (f.is_public = 1 OR f.uploaded_by = ?)
+               ORDER BY f.id DESC""",
+            (user["id"],),
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.get("/api/assets/products")
+def list_products(user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT p.*, u.name AS uploader_name
+               FROM products p
+               LEFT JOIN users u ON u.id = p.uploaded_by
+               WHERE p.is_active = 1 AND (p.is_public = 1 OR p.uploaded_by = ?)
+               ORDER BY p.id DESC""",
+            (user["id"],),
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.get("/api/assets/voices")
+def list_voices(user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM voice_presets WHERE is_active = 1 ORDER BY id ASC"
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+# ===================== Token Packages & Subscriptions =====================
+
+@app.get("/api/packages")
+def list_packages():
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM token_packages WHERE is_active = 1 ORDER BY price_idr ASC"
+        ).fetchall()
+    return {"items": [dict(r) for r in rows], "video_token_cost": VIDEO_BASE_TOKEN_COST}
+
+
+@app.post("/api/subscriptions/request")
+def create_subscription_request(payload: SubscriptionRequestPayload, user: dict = Depends(get_current_user)):
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        pkg = conn.execute(
+            "SELECT * FROM token_packages WHERE id = ? AND is_active = 1",
+            (payload.package_id,),
+        ).fetchone()
+        if not pkg:
+            raise HTTPException(status_code=404, detail="Paket token tidak ditemukan.")
+        cur = conn.execute(
+            """INSERT INTO subscription_requests
+               (user_id, package_id, package_name, tokens_requested, price_idr, payment_method, payment_note, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+            (
+                user["id"],
+                pkg["id"],
+                pkg["name"],
+                pkg["tokens"],
+                pkg["price_idr"],
+                payload.payment_method.strip() or "Transfer Bank / QRIS",
+                payload.payment_note.strip(),
+                now,
+            ),
+        )
+        req_row = dict(conn.execute("SELECT * FROM subscription_requests WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {
+        "message": "Permintaan langganan token berhasil dikirim! Menunggu persetujuan Admin.",
+        "request": req_row,
+    }
+
+
+@app.get("/api/subscriptions/me")
+def my_subscriptions(user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        reqs = conn.execute(
+            "SELECT * FROM subscription_requests WHERE user_id = ? ORDER BY id DESC",
+            (user["id"],),
+        ).fetchall()
+        txs = conn.execute(
+            "SELECT * FROM token_transactions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            (user["id"],),
+        ).fetchall()
+    return {
+        "token_balance": user["token_balance"],
+        "requests": [dict(r) for r in reqs],
+        "transactions": [dict(t) for t in txs],
+    }
+
+
+# ===================== Creator Studio (AI Script, Dubbing, Video) =====================
+
+@app.post("/api/studio/generate-script")
+def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_current_user)):
+    prod_name = payload.product_name
+    usp = payload.usp
+    price_label = payload.price_label
+    if payload.product_id:
+        with get_db() as conn:
+            prod = conn.execute("SELECT * FROM products WHERE id = ?", (payload.product_id,)).fetchone()
+            if prod:
+                prod_name = prod_name or prod["name"]
+                usp = usp or prod["usp"]
+                price_label = price_label or prod["price_label"]
+    script = generate_affiliate_script(
+        product_name=prod_name,
+        usp=usp,
+        price_label=price_label,
+        tone=payload.tone,
+        cta_text=payload.cta_text,
+    )
+    return {"script": script}
+
+
+@app.post("/api/studio/preview-dubbing")
+async def studio_preview_dubbing(payload: DubbingPreviewPayload, user: dict = Depends(get_current_user)):
+    audio_url, engine_status = await synthesize_dubbing_audio(
+        text=payload.script,
+        voice_code=payload.voice_code,
+        rate=payload.rate,
+        pitch=payload.pitch,
+    )
+    return {"audio_url": audio_url, "engine": engine_status}
+
+
+@app.post("/api/studio/videos")
+async def studio_create_video(payload: VideoCreatePayload, user: dict = Depends(get_current_user)):
+    cost = VIDEO_BASE_TOKEN_COST
+    with get_db() as conn:
+        fresh_user = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if fresh_user["token_balance"] < cost:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Token tidak mencukupi! Dibutuhkan {cost} token untuk membuat video AI (Saldo Anda: {fresh_user['token_balance']} token). Silakan ajukan langganan token ke Admin.",
+            )
+        face = conn.execute("SELECT * FROM face_avatars WHERE id = ? AND is_active = 1", (payload.face_id,)).fetchone()
+        if not face:
+            raise HTTPException(status_code=404, detail="Foto wajah AI tidak ditemukan.")
+        product = conn.execute("SELECT * FROM products WHERE id = ? AND is_active = 1", (payload.product_id,)).fetchone()
+        if not product:
+            raise HTTPException(status_code=404, detail="Foto produk tidak ditemukan.")
+
+    # Synthesize real AI dubbing audio
+    audio_url, engine_status = await synthesize_dubbing_audio(
+        text=payload.script,
+        voice_code=payload.voice_code,
+        rate=payload.rate,
+        pitch=payload.pitch,
+    )
+
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        fresh_user = conn.execute("SELECT token_balance FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if fresh_user["token_balance"] < cost:
+            raise HTTPException(status_code=402, detail="Saldo token tidak mencukupi.")
+        new_balance = fresh_user["token_balance"] - cost
+        conn.execute("UPDATE users SET token_balance = ? WHERE id = ?", (new_balance, user["id"]))
+        conn.execute(
+            """INSERT INTO token_transactions (user_id, amount, type, description, balance_after, created_by, created_at)
+               VALUES (?, ?, 'debit', ?, ?, ?, ?)""",
+            (user["id"], -cost, f"Generate Video AI: {payload.title.strip()}", new_balance, user["id"], now),
+        )
+        cur = conn.execute(
+            """INSERT INTO video_projects
+               (user_id, title, face_id, product_id, voice_code, script, aspect_ratio, cta_text, audio_url, tokens_used, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?)""",
+            (
+                user["id"],
+                payload.title.strip(),
+                payload.face_id,
+                payload.product_id,
+                payload.voice_code,
+                payload.script.strip(),
+                payload.aspect_ratio,
+                payload.cta_text.strip(),
+                audio_url,
+                cost,
+                now,
+            ),
+        )
+        video_id = cur.lastrowid
+        project = dict(
+            conn.execute(
+                """SELECT v.*,
+                          f.name AS face_name, f.image_url AS face_image_url,
+                          p.name AS product_name, p.image_url AS product_image_url, p.price_label AS product_price, p.category AS product_category
+                   FROM video_projects v
+                   LEFT JOIN face_avatars f ON f.id = v.face_id
+                   LEFT JOIN products p ON p.id = v.product_id
+                   WHERE v.id = ?""",
+                (video_id,),
+            ).fetchone()
+        )
+
+    return {
+        "message": "Video konten produk AI berhasil dibuat!",
+        "project": project,
+        "token_balance": new_balance,
+        "dubbing_engine": engine_status,
+    }
+
+
+@app.get("/api/studio/videos")
+def list_videos(all: bool = False, user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        if all and user["role"] == "admin":
+            rows = conn.execute(
+                """SELECT v.*, u.name AS creator_name, u.email AS creator_email,
+                          f.name AS face_name, f.image_url AS face_image_url,
+                          p.name AS product_name, p.image_url AS product_image_url, p.price_label AS product_price, p.category AS product_category
+                   FROM video_projects v
+                   LEFT JOIN users u ON u.id = v.user_id
+                   LEFT JOIN face_avatars f ON f.id = v.face_id
+                   LEFT JOIN products p ON p.id = v.product_id
+                   ORDER BY v.id DESC"""
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT v.*,
+                          f.name AS face_name, f.image_url AS face_image_url,
+                          p.name AS product_name, p.image_url AS product_image_url, p.price_label AS product_price, p.category AS product_category
+                   FROM video_projects v
+                   LEFT JOIN face_avatars f ON f.id = v.face_id
+                   LEFT JOIN products p ON p.id = v.product_id
+                   WHERE v.user_id = ?
+                   ORDER BY v.id DESC""",
+                (user["id"],),
+            ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.delete("/api/studio/videos/{video_id}")
+def delete_video(video_id: int, user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM video_projects WHERE id = ?", (video_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Video tidak ditemukan.")
+        if row["user_id"] != user["id"] and user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Tidak diizinkan menghapus video ini.")
+        conn.execute("DELETE FROM video_projects WHERE id = ?", (video_id,))
+    return {"message": "Video berhasil dihapus."}
+
+
+# ===================== Admin Dashboard Endpoints =====================
+
+@app.get("/api/admin/overview")
+def admin_overview(admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        total_users = conn.execute("SELECT COUNT(*) AS c FROM users WHERE role = 'user'").fetchone()["c"]
+        pending_subs = conn.execute("SELECT COUNT(*) AS c FROM subscription_requests WHERE status = 'pending'").fetchone()["c"]
+        total_videos = conn.execute("SELECT COUNT(*) AS c FROM video_projects").fetchone()["c"]
+        total_faces = conn.execute("SELECT COUNT(*) AS c FROM face_avatars WHERE is_active = 1").fetchone()["c"]
+        total_products = conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1").fetchone()["c"]
+        total_tokens_users = conn.execute("SELECT COALESCE(SUM(token_balance), 0) AS s FROM users WHERE role = 'user'").fetchone()["s"]
+        total_revenue = conn.execute(
+            "SELECT COALESCE(SUM(price_idr), 0) AS s FROM subscription_requests WHERE status = 'approved'"
+        ).fetchone()["s"]
+    return {
+        "total_users": total_users,
+        "pending_subscriptions": pending_subs,
+        "total_videos": total_videos,
+        "total_faces": total_faces,
+        "total_products": total_products,
+        "total_tokens_users": total_tokens_users,
+        "total_revenue_idr": total_revenue,
+    }
+
+
+@app.post("/api/admin/faces")
+def admin_upload_face(
+    name: str = Form(...),
+    gender: str = Form("Female"),
+    style: str = Form("UGC Reviewer"),
+    image: UploadFile = File(...),
+    admin: dict = Depends(require_admin),
+):
+    image_url = _save_upload_image(image, FACES_DIR, "face")
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO face_avatars (name, gender, style, image_url, uploaded_by, is_public, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, 1, 1, ?)""",
+            (name.strip(), gender.strip(), style.strip(), image_url, admin["id"], now),
+        )
+        row = dict(conn.execute("SELECT * FROM face_avatars WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Foto wajah AI berhasil diupload!", "item": row}
+
+
+@app.delete("/api/admin/faces/{face_id}")
+def admin_delete_face(face_id: int, admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("UPDATE face_avatars SET is_active = 0 WHERE id = ?", (face_id,))
+    return {"message": "Foto wajah AI berhasil dihapus."}
+
+
+@app.post("/api/admin/products")
+def admin_upload_product(
+    name: str = Form(...),
+    category: str = Form("Skincare"),
+    price_label: str = Form(""),
+    usp: str = Form(""),
+    affiliate_url: str = Form(""),
+    image: UploadFile = File(...),
+    admin: dict = Depends(require_admin),
+):
+    image_url = _save_upload_image(image, PRODUCTS_DIR, "prod")
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO products (name, category, price_label, usp, affiliate_url, image_url, uploaded_by, is_public, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)""",
+            (name.strip(), category.strip(), price_label.strip(), usp.strip(), affiliate_url.strip(), image_url, admin["id"], now),
+        )
+        row = dict(conn.execute("SELECT * FROM products WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Foto produk berhasil diupload!", "item": row}
+
+
+@app.delete("/api/admin/products/{product_id}")
+def admin_delete_product(product_id: int, admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("UPDATE products SET is_active = 0 WHERE id = ?", (product_id,))
+    return {"message": "Produk berhasil dihapus."}
+
+
+@app.post("/api/admin/voices")
+def admin_add_voice(payload: VoiceCreatePayload, admin: dict = Depends(require_admin)):
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        existing = conn.execute("SELECT id FROM voice_presets WHERE code = ?", (payload.code.strip(),)).fetchone()
+        if existing:
+            raise HTTPException(status_code=400, detail="Kode suara AI sudah ada.")
+        cur = conn.execute(
+            """INSERT INTO voice_presets (code, name, language, gender, style, default_rate, default_pitch, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)""",
+            (
+                payload.code.strip(),
+                payload.name.strip(),
+                payload.language.strip(),
+                payload.gender.strip(),
+                payload.style.strip(),
+                payload.default_rate.strip(),
+                payload.default_pitch.strip(),
+                now,
+            ),
+        )
+        row = dict(conn.execute("SELECT * FROM voice_presets WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Preset suara AI Dubbing ditambahkan!", "item": row}
+
+
+@app.delete("/api/admin/voices/{voice_id}")
+def admin_delete_voice(voice_id: int, admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("UPDATE voice_presets SET is_active = 0 WHERE id = ?", (voice_id,))
+    return {"message": "Preset suara dihapus."}
+
+
+@app.get("/api/admin/subscriptions")
+def admin_list_subscriptions(status_filter: Optional[str] = None, admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        if status_filter in ("pending", "approved", "rejected"):
+            rows = conn.execute(
+                """SELECT sr.*, u.name AS user_name, u.email AS user_email, u.business_name
+                   FROM subscription_requests sr
+                   JOIN users u ON u.id = sr.user_id
+                   WHERE sr.status = ?
+                   ORDER BY sr.id DESC""",
+                (status_filter,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT sr.*, u.name AS user_name, u.email AS user_email, u.business_name
+                   FROM subscription_requests sr
+                   JOIN users u ON u.id = sr.user_id
+                   ORDER BY CASE sr.status WHEN 'pending' THEN 0 ELSE 1 END, sr.id DESC"""
+            ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.post("/api/admin/subscriptions/{req_id}/approve")
+def admin_approve_subscription(req_id: int, payload: ReviewSubscriptionPayload, admin: dict = Depends(require_admin)):
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        sr = conn.execute("SELECT * FROM subscription_requests WHERE id = ?", (req_id,)).fetchone()
+        if not sr:
+            raise HTTPException(status_code=404, detail="Permintaan langganan tidak ditemukan.")
+        if sr["status"] != "pending":
+            raise HTTPException(status_code=400, detail=f"Permintaan ini sudah berstatus '{sr['status']}'.")
+        user_row = conn.execute("SELECT token_balance FROM users WHERE id = ?", (sr["user_id"],)).fetchone()
+        new_balance = user_row["token_balance"] + sr["tokens_requested"]
+
+        conn.execute("UPDATE users SET token_balance = ? WHERE id = ?", (new_balance, sr["user_id"]))
+        conn.execute(
+            """UPDATE subscription_requests
+               SET status = 'approved', admin_note = ?, reviewed_by = ?, reviewed_at = ?
+               WHERE id = ?""",
+            (payload.admin_note.strip() or "Disetujui oleh Admin", admin["id"], now, req_id),
+        )
+        conn.execute(
+            """INSERT INTO token_transactions (user_id, amount, type, description, balance_after, created_by, created_at)
+               VALUES (?, ?, 'credit', ?, ?, ?, ?)""",
+            (
+                sr["user_id"],
+                sr["tokens_requested"],
+                f"Langganan Paket {sr['package_name']} disetujui Admin",
+                new_balance,
+                admin["id"],
+                now,
+            ),
+        )
+    return {"message": f"Langganan disetujui! +{sr['tokens_requested']} token ditambahkan.", "new_balance": new_balance}
+
+
+@app.post("/api/admin/subscriptions/{req_id}/reject")
+def admin_reject_subscription(req_id: int, payload: ReviewSubscriptionPayload, admin: dict = Depends(require_admin)):
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        sr = conn.execute("SELECT * FROM subscription_requests WHERE id = ?", (req_id,)).fetchone()
+        if not sr:
+            raise HTTPException(status_code=404, detail="Permintaan langganan tidak ditemukan.")
+        if sr["status"] != "pending":
+            raise HTTPException(status_code=400, detail=f"Permintaan ini sudah berstatus '{sr['status']}'.")
+        conn.execute(
+            """UPDATE subscription_requests
+               SET status = 'rejected', admin_note = ?, reviewed_by = ?, reviewed_at = ?
+               WHERE id = ?""",
+            (payload.admin_note.strip() or "Ditolak oleh Admin", admin["id"], now, req_id),
+        )
+    return {"message": "Permintaan langganan ditolak."}
+
+
+@app.get("/api/admin/users")
+def admin_list_users(admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT u.id, u.name, u.email, u.business_name, u.role, u.token_balance, u.is_active, u.created_at,
+                      (SELECT COUNT(*) FROM video_projects v WHERE v.user_id = u.id) AS video_count
+               FROM users u
+               ORDER BY u.id DESC"""
+        ).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.post("/api/admin/users/{user_id}/grant-tokens")
+def admin_grant_tokens(user_id: int, payload: GrantTokenPayload, admin: dict = Depends(require_admin)):
+    if payload.amount == 0:
+        raise HTTPException(status_code=400, detail="Jumlah token tidak boleh 0.")
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        u = conn.execute("SELECT id, name, token_balance FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not u:
+            raise HTTPException(status_code=404, detail="User tidak ditemukan.")
+        new_balance = max(0, u["token_balance"] + payload.amount)
+        conn.execute("UPDATE users SET token_balance = ? WHERE id = ?", (new_balance, user_id))
+        tx_type = "credit" if payload.amount > 0 else "debit"
+        conn.execute(
+            """INSERT INTO token_transactions (user_id, amount, type, description, balance_after, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, payload.amount, tx_type, payload.description.strip() or "Penyesuaian token Admin", new_balance, admin["id"], now),
+        )
+    return {"message": f"Saldo token {u['name']} diperbarui menjadi {new_balance} token.", "token_balance": new_balance}
+
+
+@app.post("/api/admin/packages")
+def admin_create_package(payload: PackageCreatePayload, admin: dict = Depends(require_admin)):
+    now = datetime.utcnow().isoformat()
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO token_packages (name, description, tokens, price_idr, badge, is_active, created_at)
+               VALUES (?, ?, ?, ?, ?, 1, ?)""",
+            (payload.name.strip(), payload.description.strip(), payload.tokens, payload.price_idr, payload.badge.strip(), now),
+        )
+        row = dict(conn.execute("SELECT * FROM token_packages WHERE id = ?", (cur.lastrowid,)).fetchone())
+    return {"message": "Paket token baru berhasil dibuat.", "item": row}
+
+
+@app.delete("/api/admin/packages/{pkg_id}")
+def admin_delete_package(pkg_id: int, admin: dict = Depends(require_admin)):
+    with get_db() as conn:
+        conn.execute("UPDATE token_packages SET is_active = 0 WHERE id = ?", (pkg_id,))
+    return {"message": "Paket token dinonaktifkan."}
+
+
+# ===================== Frontend SPA Serving =====================
+
+@app.get("/")
+def serve_index():
+    return FileResponse(str(FRONTEND_DIR / "index.html"))
+
+
+app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
