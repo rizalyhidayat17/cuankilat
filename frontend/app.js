@@ -235,6 +235,8 @@ async function navigate(pageId) {
     await loadAdminDubbing();
   } else if (pageId === 'admin-subs') {
     await loadAdminSubscriptionsAndUsers();
+  } else if (pageId === 'admin-users') {
+    await loadAdminUserManagement();
   }
 
   lucide.createIcons();
@@ -1421,6 +1423,184 @@ document.getElementById('admin-pkg-form').addEventListener('submit', async (e) =
     toast(err.message, 'error');
   }
 });
+
+// ===================== ADMIN: MANAJEMEN USER =====================
+let umUsersCache = [];
+let umRoleFilter = 'all';
+
+async function loadAdminUserManagement() {
+  const res = await api('/api/admin/users');
+  umUsersCache = res.items || [];
+
+  const total = umUsersCache.length;
+  const admins = umUsersCache.filter((u) => u.role === 'admin').length;
+  const externalUsers = umUsersCache.filter((u) => u.role !== 'admin').length;
+  const activeCount = umUsersCache.filter((u) => u.is_active).length;
+
+  const kpis = [
+    { label: 'Total Semua Akun', val: total, icon: 'users', color: 'text-indigo-400' },
+    { label: 'Akun Admin', val: admins, icon: 'shield-check', color: 'text-violet-400' },
+    { label: 'Pihak Luar (Register)', val: externalUsers, icon: 'user-plus', color: 'text-pink-400' },
+    { label: 'Akun Aktif', val: activeCount, icon: 'check-circle-2', color: 'text-emerald-400' },
+  ];
+  document.getElementById('um-kpi-grid').innerHTML = kpis.map((k) => `
+    <div class="glass-card rounded-2xl p-4">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs text-slate-400">${k.label}</span>
+        <i data-lucide="${k.icon}" class="w-4 h-4 ${k.color}"></i>
+      </div>
+      <p class="text-2xl font-extrabold">${k.val}</p>
+    </div>
+  `).join('');
+
+  renderUserManagementTable();
+  lucide.createIcons();
+}
+
+function setUmFilter(role) {
+  umRoleFilter = role;
+  ['all', 'admin', 'user'].forEach((r) => {
+    const btn = document.getElementById(`um-filter-${r}`);
+    if (!btn) return;
+    if (r === role) {
+      btn.className = 'px-3 py-1.5 rounded-lg font-bold bg-indigo-600 text-white transition';
+    } else {
+      btn.className = 'px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition';
+    }
+  });
+  renderUserManagementTable();
+}
+
+function isRecentlyRegistered(iso) {
+  if (!iso) return false;
+  try {
+    const ts = new Date(iso + (iso.endsWith('Z') ? '' : 'Z')).getTime();
+    return Date.now() - ts < 24 * 60 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
+function renderUserManagementTable() {
+  const q = (document.getElementById('um-search')?.value || '').trim().toLowerCase();
+  const filtered = umUsersCache.filter((u) => {
+    if (umRoleFilter === 'admin' && u.role !== 'admin') return false;
+    if (umRoleFilter === 'user' && u.role === 'admin') return false;
+    if (q) {
+      const hay = `${u.name} ${u.email} ${u.business_name || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById('um-users-tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Tidak ada user yang sesuai dengan filter.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((u) => {
+    const isAdmin = u.role === 'admin';
+    const isSelf = state.user && u.id === state.user.id;
+    const isNew = !isAdmin && isRecentlyRegistered(u.created_at);
+    const roleBadge = isAdmin
+      ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[10px] font-bold uppercase">ADMIN</span>`
+      : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pink-500/20 border border-pink-400/30 text-pink-300 text-[10px] font-bold uppercase">PIHAK LUAR</span>`;
+    const statusBadge = u.is_active
+      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">Aktif</span>`
+      : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold">Nonaktif</span>`;
+
+    return `
+      <tr class="hover:bg-slate-900/40 transition">
+        <td class="py-3 pr-3">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="font-bold text-slate-100">${escapeHtml(u.name)}</p>
+            ${isSelf ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 font-bold">ANDA</span>` : ''}
+            ${isNew ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 font-bold">BARU</span>` : ''}
+          </div>
+          <p class="text-[11px] text-slate-400">${escapeHtml(u.email)}</p>
+        </td>
+        <td class="py-3 pr-3">
+          ${roleBadge}
+          ${u.pending_subs > 0 ? `<p class="text-[10px] text-amber-300 mt-1 font-semibold">${u.pending_subs} langganan pending</p>` : ''}
+        </td>
+        <td class="py-3 pr-3 text-slate-300">${escapeHtml(u.business_name || '-')}</td>
+        <td class="py-3 pr-3 text-slate-400 whitespace-nowrap">${formatDate(u.created_at)}</td>
+        <td class="py-3 pr-3">${statusBadge}</td>
+        <td class="py-3 pr-3">
+          <p class="font-extrabold text-amber-300">${u.token_balance} Token</p>
+          <p class="text-[10px] text-slate-400">${u.video_count} video dibuat</p>
+        </td>
+        <td class="py-3 text-right whitespace-nowrap">
+          <div class="inline-flex items-center gap-1.5">
+            <button onclick="quickGrantFromUserMgmt(${u.id}, '${escapeHtml(u.name)}')"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold">+ Token</button>
+            ${!isSelf ? `
+              <button onclick="toggleUserRole(${u.id}, '${isAdmin ? 'user' : 'admin'}')"
+                class="px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 font-semibold">
+                ${isAdmin ? 'Jadikan User' : 'Jadikan Admin'}
+              </button>
+              <button onclick="toggleUserStatus(${u.id}, ${u.is_active ? 'false' : 'true'})"
+                class="px-2.5 py-1.5 rounded-lg ${u.is_active ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300' : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300'} font-semibold">
+                ${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+              </button>
+            ` : `<span class="text-[10px] text-slate-500 px-2">Akun Aktif</span>`}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function quickGrantFromUserMgmt(userId, userName) {
+  const raw = prompt(`Masukkan jumlah token untuk ditambahkan ke ${userName} (gunakan tanda minus untuk mengurangi):`, '50');
+  if (raw === null) return;
+  const amount = Number(raw);
+  if (!amount || Number.isNaN(amount)) {
+    toast('Jumlah token tidak valid.', 'error');
+    return;
+  }
+  try {
+    const res = await api(`/api/admin/users/${userId}/grant-tokens`, {
+      method: 'POST',
+      body: { amount, description: 'Penyesuaian token dari Manajemen User' },
+    });
+    toast(res.message, 'success');
+    await loadAdminUserManagement();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function toggleUserRole(userId, newRole) {
+  const label = newRole === 'admin' ? 'Admin' : 'Pihak Luar (Creator)';
+  if (!confirm(`Ubah role user ini menjadi ${label}?`)) return;
+  try {
+    const res = await api(`/api/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: { role: newRole },
+    });
+    toast(res.message, 'success');
+    await loadAdminUserManagement();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function toggleUserStatus(userId, isActive) {
+  const label = isActive ? 'aktifkan' : 'nonaktifkan';
+  if (!confirm(`Yakin ingin meng-${label} akun ini?`)) return;
+  try {
+    const res = await api(`/api/admin/users/${userId}/status`, {
+      method: 'PATCH',
+      body: { is_active: isActive },
+    });
+    toast(res.message, 'info');
+    await loadAdminUserManagement();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
 
 // ===================== WORKFLOW GUIDE CHART =====================
 const GUIDE_STEPS = {

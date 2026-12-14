@@ -217,6 +217,9 @@
           <button data-nav="admin-subs" onclick="navigate('admin-subs')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
             <i data-lucide="badge-check" class="w-4 h-4"></i> Langganan & Token
           </button>
+          <button data-nav="admin-users" onclick="navigate('admin-users')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+            <i data-lucide="users" class="w-4 h-4"></i> Manajemen User
+          </button>
         </div>
       </aside>
 
@@ -862,6 +865,56 @@
               </div>
               <button type="submit" class="py-2.5 px-4 rounded-xl gradient-btn text-white text-xs font-bold">+ Tambah Paket</button>
             </form>
+          </div>
+        </div>
+
+        <!-- ==================== ADMIN: USER MANAGEMENT ==================== -->
+        <div id="page-admin-users" class="page-section hidden space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-extrabold">Manajemen User & Pihak Luar</h2>
+              <p class="text-sm text-slate-400">Pantau akun Admin dan pengguna pihak luar yang baru mendaftar, atur role, status aktif, serta saldo token.</p>
+            </div>
+            <button onclick="loadAdminUserManagement()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Muat Ulang
+            </button>
+          </div>
+
+          <!-- User Summary KPIs -->
+          <div id="um-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+          <!-- Filter & Search Bar -->
+          <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800 text-xs">
+              <button onclick="setUmFilter('all')" id="um-filter-all" class="px-3 py-1.5 rounded-lg font-bold bg-indigo-600 text-white transition">Semua Akun</button>
+              <button onclick="setUmFilter('admin')" id="um-filter-admin" class="px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">Admin</button>
+              <button onclick="setUmFilter('user')" id="um-filter-user" class="px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">Pihak Luar (Register)</button>
+            </div>
+            <div class="relative w-full sm:w-72">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="um-search" oninput="renderUserManagementTable()" placeholder="Cari nama, email, atau toko..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <!-- Users Directory Table -->
+          <div class="glass-card rounded-2xl p-5">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="py-2.5 pr-3">User & Email</th>
+                    <th class="py-2.5 pr-3">Tipe Akun</th>
+                    <th class="py-2.5 pr-3">Toko / Channel</th>
+                    <th class="py-2.5 pr-3">Waktu Register</th>
+                    <th class="py-2.5 pr-3">Status</th>
+                    <th class="py-2.5 pr-3">Token & Video</th>
+                    <th class="py-2.5 text-right">Aksi Manajemen</th>
+                  </tr>
+                </thead>
+                <tbody id="um-users-tbody" class="divide-y divide-slate-800/70"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 

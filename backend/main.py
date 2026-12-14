@@ -74,6 +74,14 @@ class GrantTokenPayload(BaseModel):
     description: str = "Penambahan token manual oleh Admin"
 
 
+class UpdateUserRolePayload(BaseModel):
+    role: str = Field(..., pattern="^(admin|user)$")
+
+
+class UpdateUserStatusPayload(BaseModel):
+    is_active: bool
+
+
 class PackageCreatePayload(BaseModel):
     name: str = Field(..., min_length=2)
     description: str = ""
@@ -695,11 +703,38 @@ def admin_list_users(admin: dict = Depends(require_admin)):
     with get_db() as conn:
         rows = conn.execute(
             """SELECT u.id, u.name, u.email, u.business_name, u.role, u.token_balance, u.is_active, u.created_at,
-                      (SELECT COUNT(*) FROM video_projects v WHERE v.user_id = u.id) AS video_count
+                      (SELECT COUNT(*) FROM video_projects v WHERE v.user_id = u.id) AS video_count,
+                      (SELECT COUNT(*) FROM subscription_requests sr WHERE sr.user_id = u.id AND sr.status = 'pending') AS pending_subs
                FROM users u
                ORDER BY u.id DESC"""
         ).fetchall()
     return {"items": [dict(r) for r in rows]}
+
+
+@app.patch("/api/admin/users/{user_id}/role")
+def admin_update_user_role(user_id: int, payload: UpdateUserRolePayload, admin: dict = Depends(require_admin)):
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=400, detail="Tidak dapat mengubah role akun Anda sendiri.")
+    with get_db() as conn:
+        u = conn.execute("SELECT id, name FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not u:
+            raise HTTPException(status_code=404, detail="User tidak ditemukan.")
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (payload.role, user_id))
+    label = "Admin" if payload.role == "admin" else "User Luar (Creator)"
+    return {"message": f"Role {u['name']} diubah menjadi {label}."}
+
+
+@app.patch("/api/admin/users/{user_id}/status")
+def admin_update_user_status(user_id: int, payload: UpdateUserStatusPayload, admin: dict = Depends(require_admin)):
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=400, detail="Tidak dapat menonaktifkan akun Anda sendiri.")
+    with get_db() as conn:
+        u = conn.execute("SELECT id, name FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not u:
+            raise HTTPException(status_code=404, detail="User tidak ditemukan.")
+        conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (1 if payload.is_active else 0, user_id))
+    st_label = "diaktifkan" if payload.is_active else "dinonaktifkan"
+    return {"message": f"Akun {u['name']} berhasil {st_label}."}
 
 
 @app.post("/api/admin/users/{user_id}/grant-tokens")
