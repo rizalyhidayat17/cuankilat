@@ -1,19 +1,29 @@
 import base64
 import io
+import os
 import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import aiohttp
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from .ai_engine import generate_affiliate_script, synthesize_dubbing_audio
+from .ai_engine import (
+    gemini_compose_holding_product,
+    gemini_generate_smart_script,
+    gemini_poll_veo_operation,
+    gemini_start_veo_video,
+    gemini_test_key,
+    generate_affiliate_script,
+    synthesize_dubbing_audio,
+)
 from .auth import create_access_token, get_current_user, hash_password, require_admin, verify_password
 from .config import FACES_DIR, FRONTEND_DIR, IS_VERCEL, PRODUCTS_DIR, UPLOADS_DIR, VIDEO_BASE_TOKEN_COST
 from .database import get_db, init_db
@@ -82,6 +92,12 @@ class UpdateUserStatusPayload(BaseModel):
     is_active: bool
 
 
+class AISettingsPayload(BaseModel):
+    gemini_api_key: str = ""
+    enable_veo: bool = True
+    veo_model: str = "veo-2.0-generate-001"
+
+
 class PackageCreatePayload(BaseModel):
     name: str = Field(..., min_length=2)
     description: str = ""
@@ -131,6 +147,20 @@ class VideoCreatePayload(BaseModel):
 # ===================== Helpers =====================
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def _get_ai_settings() -> dict:
+    with get_db() as conn:
+        rows = conn.execute("SELECT key, value FROM app_settings").fetchall()
+    kv = {r["key"]: r["value"] for r in rows}
+    api_key = kv.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY", "")
+    enable_veo = kv.get("enable_veo", "true").lower() != "false"
+    veo_model = kv.get("veo_model") or "veo-2.0-generate-001"
+    return {
+        "gemini_api_key": api_key.strip(),
+        "enable_veo": enable_veo,
+        "veo_model": veo_model,
+    }
 
 
 def _save_upload_image(upload: UploadFile, dest_dir: Path, prefix: str) -> str:
@@ -212,7 +242,13 @@ def login(payload: LoginPayload):
 
 @app.get("/api/auth/me")
 def me(user: dict = Depends(get_current_user)):
-    return {"user": user, "video_token_cost": VIDEO_BASE_TOKEN_COST}
+    ai_cfg = _get_ai_settings()
+    return {
+        "user": user,
+        "video_token_cost": VIDEO_BASE_TOKEN_COST,
+        "gemini_enabled": bool(ai_cfg["gemini_api_key"]),
+        "veo_enabled": bool(ai_cfg["gemini_api_key"] and ai_cfg["enable_veo"]),
+    }
 
 
 # ===================== Public / Shared Assets =====================
@@ -361,10 +397,11 @@ def studio_upload_product(
 
 
 @app.post("/api/studio/generate-script")
-def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_current_user)):
+async def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_current_user)):
     prod_name = payload.product_name
     usp = payload.usp
     price_label = payload.price_label
+    prod_img_url = ""
     if payload.product_id:
         with get_db() as conn:
             prod = conn.execute("SELECT * FROM products WHERE id = ?", (payload.product_id,)).fetchone()
@@ -372,6 +409,22 @@ def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_c
                 prod_name = prod_name or prod["name"]
                 usp = usp or prod["usp"]
                 price_label = price_label or prod["price_label"]
+                prod_img_url = prod["image_url"] or ""
+
+    ai_cfg = _get_ai_settings()
+    if ai_cfg["gemini_api_key"]:
+        smart_script = await gemini_generate_smart_script(
+            api_key=ai_cfg["gemini_api_key"],
+            product_image_url=prod_img_url,
+            product_name=prod_name,
+            usp=usp,
+            price_label=price_label,
+            tone=payload.tone,
+            cta_text=payload.cta_text,
+        )
+        if smart_script:
+            return {"script": smart_script, "engine": "gemini_vision"}
+
     script = generate_affiliate_script(
         product_name=prod_name,
         usp=usp,
@@ -379,7 +432,7 @@ def studio_generate_script(payload: ScriptGenPayload, user: dict = Depends(get_c
         tone=payload.tone,
         cta_text=payload.cta_text,
     )
-    return {"script": script}
+    return {"script": script, "engine": "template"}
 
 
 @app.post("/api/studio/preview-dubbing")
@@ -410,13 +463,49 @@ async def studio_create_video(payload: VideoCreatePayload, user: dict = Depends(
         if not product:
             raise HTTPException(status_code=404, detail="Foto produk tidak ditemukan.")
 
-    # Synthesize real AI dubbing audio
+    # 1. Synthesize real Indonesian AI dubbing audio
     audio_url, engine_status = await synthesize_dubbing_audio(
         text=payload.script,
         voice_code=payload.voice_code,
         rate=payload.rate,
         pitch=payload.pitch,
     )
+
+    # 2. Realistic Gemini AI Pipeline (Nano Banana 'Holding Product' + Veo Video)
+    ai_cfg = _get_ai_settings()
+    composite_image_url = ""
+    veo_operation = ""
+    render_mode = "canvas"
+    ai_pipeline_note = "canvas_mode"
+
+    if ai_cfg["gemini_api_key"]:
+        comp_url, comp_bytes, comp_status = await gemini_compose_holding_product(
+            api_key=ai_cfg["gemini_api_key"],
+            face_image_url=face["image_url"],
+            product_image_url=product["image_url"],
+            product_name=product["name"],
+            aspect_ratio=payload.aspect_ratio,
+        )
+        if comp_url:
+            composite_image_url = comp_url
+            render_mode = "gemini_photo"
+            ai_pipeline_note = comp_status
+            if ai_cfg["enable_veo"] and comp_bytes:
+                op_name, veo_status = await gemini_start_veo_video(
+                    api_key=ai_cfg["gemini_api_key"],
+                    composite_bytes=comp_bytes,
+                    product_name=product["name"],
+                    aspect_ratio=payload.aspect_ratio,
+                    veo_model=ai_cfg["veo_model"],
+                )
+                if op_name:
+                    veo_operation = op_name
+                    render_mode = "veo_processing"
+                    ai_pipeline_note = f"{comp_status} + {veo_status}"
+                else:
+                    ai_pipeline_note = f"{comp_status} ({veo_status})"
+        else:
+            ai_pipeline_note = comp_status
 
     now = datetime.utcnow().isoformat()
     with get_db() as conn:
@@ -432,8 +521,9 @@ async def studio_create_video(payload: VideoCreatePayload, user: dict = Depends(
         )
         cur = conn.execute(
             """INSERT INTO video_projects
-               (user_id, title, face_id, product_id, voice_code, script, aspect_ratio, cta_text, audio_url, tokens_used, status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?)""",
+               (user_id, title, face_id, product_id, voice_code, script, aspect_ratio, cta_text, audio_url,
+                composite_image_url, video_url, veo_operation, render_mode, tokens_used, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'ready', ?)""",
             (
                 user["id"],
                 payload.title.strip(),
@@ -444,6 +534,9 @@ async def studio_create_video(payload: VideoCreatePayload, user: dict = Depends(
                 payload.aspect_ratio,
                 payload.cta_text.strip(),
                 audio_url,
+                composite_image_url,
+                veo_operation,
+                render_mode,
                 cost,
                 now,
             ),
@@ -467,7 +560,68 @@ async def studio_create_video(payload: VideoCreatePayload, user: dict = Depends(
         "project": project,
         "token_balance": new_balance,
         "dubbing_engine": engine_status,
+        "ai_pipeline": ai_pipeline_note,
     }
+
+
+@app.get("/api/studio/videos/{video_id}/veo-status")
+async def studio_poll_veo_status(video_id: int, user: dict = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM video_projects WHERE id = ?", (video_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Video tidak ditemukan.")
+    if row["user_id"] != user["id"] and user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Akses ditolak.")
+
+    if row["render_mode"] == "veo_ready" and row["video_url"]:
+        return {"done": True, "render_mode": "veo_ready", "mp4_stream_url": f"/api/studio/videos/{video_id}/mp4"}
+
+    if not row["veo_operation"]:
+        return {"done": True, "render_mode": row["render_mode"], "mp4_stream_url": ""}
+
+    ai_cfg = _get_ai_settings()
+    poll = await gemini_poll_veo_operation(ai_cfg["gemini_api_key"], row["veo_operation"])
+    if not poll["done"]:
+        return {"done": False, "render_mode": "veo_processing", "mp4_stream_url": ""}
+
+    if poll["video_uri"]:
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE video_projects SET video_url = ?, render_mode = 'veo_ready' WHERE id = ?",
+                (poll["video_uri"], video_id),
+            )
+        return {"done": True, "render_mode": "veo_ready", "mp4_stream_url": f"/api/studio/videos/{video_id}/mp4"}
+
+    # Veo finished with error -> gracefully keep the photorealistic Gemini composite photo mode
+    with get_db() as conn:
+        conn.execute("UPDATE video_projects SET render_mode = 'gemini_photo' WHERE id = ?", (video_id,))
+    return {"done": True, "render_mode": "gemini_photo", "mp4_stream_url": "", "error": poll.get("error", "")}
+
+
+@app.get("/api/studio/videos/{video_id}/mp4")
+async def studio_stream_veo_mp4(video_id: int, token: Optional[str] = None):
+    """Stream generated Google Veo MP4 securely without exposing GEMINI_API_KEY to the client."""
+    with get_db() as conn:
+        row = conn.execute("SELECT video_url FROM video_projects WHERE id = ?", (video_id,)).fetchone()
+    if not row or not row["video_url"]:
+        raise HTTPException(status_code=404, detail="File video Veo belum tersedia.")
+    ai_cfg = _get_ai_settings()
+    if not ai_cfg["gemini_api_key"]:
+        raise HTTPException(status_code=400, detail="GEMINI_API_KEY belum dikonfigurasi.")
+
+    target_url = row["video_url"]
+    sep = "&" if "?" in target_url else "?"
+    signed_url = f"{target_url}{sep}key={ai_cfg['gemini_api_key']}"
+
+    async def iter_video():
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
+            async with session.get(signed_url) as resp:
+                if resp.status != 200:
+                    raise HTTPException(status_code=502, detail="Gagal mengambil stream video dari Google Veo.")
+                async for chunk in resp.content.iter_chunked(65536):
+                    yield chunk
+
+    return StreamingResponse(iter_video(), media_type="video/mp4")
 
 
 @app.get("/api/studio/videos")
@@ -775,6 +929,46 @@ def admin_delete_package(pkg_id: int, admin: dict = Depends(require_admin)):
     with get_db() as conn:
         conn.execute("UPDATE token_packages SET is_active = 0 WHERE id = ?", (pkg_id,))
     return {"message": "Paket token dinonaktifkan."}
+
+
+@app.get("/api/admin/ai-settings")
+def admin_get_ai_settings(admin: dict = Depends(require_admin)):
+    cfg = _get_ai_settings()
+    key = cfg["gemini_api_key"]
+    masked = f"{key[:6]}...{key[-4:]}" if len(key) > 12 else ("Terpasang" if key else "")
+    return {
+        "has_key": bool(key),
+        "masked_key": masked,
+        "from_env": bool(os.environ.get("GEMINI_API_KEY")),
+        "enable_veo": cfg["enable_veo"],
+        "veo_model": cfg["veo_model"],
+    }
+
+
+@app.post("/api/admin/ai-settings")
+async def admin_save_ai_settings(payload: AISettingsPayload, admin: dict = Depends(require_admin)):
+    now = datetime.utcnow().isoformat()
+    key_to_save = payload.gemini_api_key.strip()
+    if key_to_save:
+        ok, msg = await gemini_test_key(key_to_save)
+        if not ok:
+            raise HTTPException(status_code=400, detail=f"Gemini API Key tidak valid: {msg}")
+
+    with get_db() as conn:
+        if key_to_save:
+            conn.execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES ('gemini_api_key', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                (key_to_save, now),
+            )
+        conn.execute(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES ('enable_veo', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            ("true" if payload.enable_veo else "false", now),
+        )
+        conn.execute(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES ('veo_model', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (payload.veo_model.strip() or "veo-2.0-generate-001", now),
+        )
+    return {"message": "Pengaturan Google Gemini AI (Nano Banana + Veo) berhasil disimpan & aktif!"}
 
 
 # ===================== Frontend SPA Serving =====================

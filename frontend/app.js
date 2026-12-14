@@ -12,12 +12,17 @@ const state = {
   selectedProductId: null,
   currentAudioUrl: '',
   currentProject: null,
-  // Canvas player state
+  geminiEnabled: false,
+  veoEnabled: false,
+  // Canvas & Veo player state
   isPlaying: false,
   animFrameId: null,
   audioEl: new Audio(),
   faceImgObj: null,
   productImgObj: null,
+  compositeImgObj: null,
+  veoMp4Url: '',
+  veoPollTimer: null,
   playStartTime: 0,
   fallbackDurationMs: 10000,
 };
@@ -168,6 +173,8 @@ async function bootApp() {
     const me = await api('/api/auth/me');
     state.user = me.user;
     state.videoTokenCost = me.video_token_cost || 10;
+    state.geminiEnabled = Boolean(me.gemini_enabled);
+    state.veoEnabled = Boolean(me.veo_enabled);
   } catch {
     localStorage.removeItem('ck_token');
     state.token = '';
@@ -204,6 +211,22 @@ function updateHeaderUser() {
     warning.classList.remove('hidden');
   } else {
     warning.classList.add('hidden');
+  }
+
+  const gBadge = document.getElementById('studio-gemini-badge');
+  const gText = document.getElementById('studio-gemini-badge-text');
+  if (gBadge && gText) {
+    if (state.geminiEnabled) {
+      gBadge.className = 'p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-200 flex items-center justify-between gap-2';
+      gText.innerHTML = state.veoEnabled
+        ? '✨ <strong>Google Gemini + Veo Aktif</strong> — Foto orang memegang produk & video gerak realistis!'
+        : '✨ <strong>Google Gemini Nano Banana Aktif</strong> — Foto realistis orang memegang produk!';
+    } else {
+      gBadge.className = 'p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 flex items-center justify-between gap-2';
+      gText.innerHTML = state.user.role === 'admin'
+        ? '⚙️ <strong>Mode Canvas</strong> — Pasang <code>GEMINI_API_KEY</code> di <button onclick="navigate(\'admin-overview\')" class="underline font-bold">Ringkasan Admin</button> agar orang benar-benar memegang produk.'
+        : 'ℹ️ Mode Preview Standar (Admin dapat mengaktifkan Google Gemini API untuk mode realistis memegang produk).';
+    }
   }
 }
 
@@ -328,6 +351,15 @@ function selectProduct(id) {
   preloadSelectedImages();
 }
 
+function sanitizeAutoProductName(filename) {
+  const base = (filename || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  // Ignore generic camera / WhatsApp / screenshot filenames
+  if (/^(whatsapp\s*image|img|dsc|pxl|screenshot|photo|image|vid|wa)\b/i.test(base)) {
+    return '';
+  }
+  return base;
+}
+
 // ===================== USER DIRECT UPLOAD & AUTO-GENERATE =====================
 function previewQuickFile(kind) {
   const input = document.getElementById(kind === 'face' ? 'quick-face-file' : 'quick-product-file');
@@ -345,6 +377,10 @@ function previewQuickFile(kind) {
     preview.classList.remove('hidden');
     placeholder.classList.add('hidden');
 
+    // Clear previous composite when picking new raw photos
+    state.compositeImgObj = null;
+    resetVeoPlayerView();
+
     // Immediately show in live canvas preview
     const img = new Image();
     img.onload = () => {
@@ -356,11 +392,11 @@ function previewQuickFile(kind) {
   };
   reader.readAsDataURL(file);
 
-  // Suggest product name from filename if empty
+  // Suggest product name from filename only if it's a meaningful name (not WhatsApp Image...)
   if (kind === 'product') {
     const nameInput = document.getElementById('quick-product-name');
     if (nameInput && !nameInput.value.trim()) {
-      const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const cleanName = sanitizeAutoProductName(file.name);
       if (cleanName) nameInput.value = cleanName;
     }
   }
@@ -373,7 +409,7 @@ async function uploadSingleStudioAsset(kind, inputEl) {
     toast(kind === 'face' ? 'Mengupload foto wajah Anda...' : 'Mengupload foto produk Anda...', 'info');
     const fd = new FormData();
     fd.append('image', file);
-    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const cleanName = sanitizeAutoProductName(file.name);
     if (kind === 'face') {
       fd.append('name', cleanName || 'Foto Wajah Saya');
       const res = await api('/api/studio/upload-face', { method: 'POST', body: fd });
@@ -381,7 +417,7 @@ async function uploadSingleStudioAsset(kind, inputEl) {
       selectFace(res.item.id);
       toast('Foto wajah Anda berhasil diupload & dipilih!', 'success');
     } else {
-      fd.append('name', cleanName || 'Produk Saya');
+      fd.append('name', cleanName || 'Produk Unggulan');
       const res = await api('/api/studio/upload-product', { method: 'POST', body: fd });
       await loadStudioAssets();
       selectProduct(res.item.id);
@@ -419,7 +455,7 @@ async function uploadAndAutoGenerate() {
       btn.innerHTML = '1/3 Mengupload Foto Wajah...';
       const fdFace = new FormData();
       fdFace.append('image', faceFile);
-      fdFace.append('name', faceFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Foto Wajah Saya');
+      fdFace.append('name', sanitizeAutoProductName(faceFile.name) || 'Presenter Saya');
       const faceRes = await api('/api/studio/upload-face', { method: 'POST', body: fdFace });
       newFaceId = faceRes.item.id;
     }
@@ -427,7 +463,7 @@ async function uploadAndAutoGenerate() {
     if (prodFile) {
       btn.innerHTML = '2/3 Mengupload Foto Produk...';
       if (!prodName) {
-        prodName = prodFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Produk Unggulan';
+        prodName = sanitizeAutoProductName(prodFile.name) || 'Produk Unggulan';
       }
       const fdProd = new FormData();
       fdProd.append('image', prodFile);
@@ -578,7 +614,11 @@ async function generateVideo() {
 
   const btn = document.getElementById('btn-generate-video');
   btn.disabled = true;
-  btn.innerHTML = 'Merender Video & AI Dubbing...';
+  btn.innerHTML = state.geminiEnabled
+    ? 'Gemini AI: Menggabungkan Orang Memegang Produk + Dubbing...'
+    : 'Merender Video & AI Dubbing...';
+
+  resetVeoPlayerView();
 
   try {
     const res = await api('/api/studio/videos', {
@@ -604,8 +644,29 @@ async function generateVideo() {
       audioPreview.classList.remove('hidden');
     }
 
-    toast('Video konten produk AI berhasil digenerate! (-10 Token)', 'success');
-    document.getElementById('player-status').textContent = 'Siap Diputar & Export';
+    // Load photorealistic Gemini composite ("orang memegang produk") if generated!
+    if (res.project.composite_image_url) {
+      await new Promise((resolve) => {
+        const cImg = new Image();
+        cImg.crossOrigin = 'anonymous';
+        cImg.onload = () => { state.compositeImgObj = cImg; resolve(); };
+        cImg.onerror = () => resolve();
+        cImg.src = res.project.composite_image_url;
+      });
+      toast('Gemini AI berhasil membuat adegan realistis orang memegang produk!', 'success');
+    } else {
+      state.compositeImgObj = null;
+      toast('Video konten produk AI berhasil digenerate! (-10 Token)', 'success');
+    }
+
+    // If Google Veo video rendering started in background, poll for MP4 completion
+    if (res.project.render_mode === 'veo_processing') {
+      document.getElementById('player-status').textContent = 'Veo Rendering MP4...';
+      startVeoPolling(res.project.id);
+    } else {
+      document.getElementById('player-status').textContent = res.project.composite_image_url ? 'Gemini Realistis Siap' : 'Siap Diputar & Export';
+    }
+
     togglePlayVideo(true);
   } catch (err) {
     toast(err.message, 'error');
@@ -677,85 +738,98 @@ function drawPreviewFrame(progress = 0) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // 1. Product Image with Ken Burns subtle zoom
-  if (state.productImgObj) {
-    const img = state.productImgObj;
-    const zoom = 1.0 + progress * 0.12;
+  // 1. If Gemini Nano Banana generated a REAL photorealistic "person holding product" image, draw it FULL-SCREEN!
+  if (state.compositeImgObj) {
+    const img = state.compositeImgObj;
+    const zoom = 1.0 + Math.sin(progress * Math.PI) * 0.06;
+    const swayX = state.isPlaying ? Math.sin(performance.now() / 650) * 4 : 0;
     const scale = Math.max(W / img.width, H / img.height) * zoom;
     const dw = img.width * scale;
     const dh = img.height * scale;
-    ctx.save();
-    ctx.globalAlpha = 0.92;
-    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    ctx.restore();
-  }
+    ctx.drawImage(img, (W - dw) / 2 + swayX, (H - dh) / 2, dw, dh);
 
-  // Dark cinematic overlay for legibility
-  const ov = ctx.createLinearGradient(0, 0, 0, H);
-  ov.addColorStop(0, 'rgba(7, 11, 20, 0.55)');
-  ov.addColorStop(0.45, 'rgba(7, 11, 20, 0.18)');
-  ov.addColorStop(1, 'rgba(7, 11, 20, 0.88)');
-  ctx.fillStyle = ov;
-  ctx.fillRect(0, 0, W, H);
+    // Subtle bottom gradient only for subtitle & CTA legibility
+    const ov = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    ov.addColorStop(0, 'rgba(7, 11, 20, 0.0)');
+    ov.addColorStop(1, 'rgba(7, 11, 20, 0.82)');
+    ctx.fillStyle = ov;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+  } else {
+    // Fallback Canvas mode: Product background + Presenter PiP circle
+    if (state.productImgObj) {
+      const img = state.productImgObj;
+      const zoom = 1.0 + progress * 0.12;
+      const scale = Math.max(W / img.width, H / img.height) * zoom;
+      const dw = img.width * scale;
+      const dh = img.height * scale;
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      ctx.restore();
+    }
 
-  // 2. Top Product Badge
-  const prod = state.products.find((p) => p.id === state.selectedProductId);
-  if (prod) {
-    ctx.save();
-    drawRoundedRect(ctx, 16, 16, W - 32, 48, 14);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(244, 114, 182, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    const ov = ctx.createLinearGradient(0, 0, 0, H);
+    ov.addColorStop(0, 'rgba(7, 11, 20, 0.55)');
+    ov.addColorStop(0.45, 'rgba(7, 11, 20, 0.18)');
+    ov.addColorStop(1, 'rgba(7, 11, 20, 0.88)');
+    ctx.fillStyle = ov;
+    ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(prod.name.slice(0, 28), 28, 37);
+    const prod = state.products.find((p) => p.id === state.selectedProductId);
+    if (prod) {
+      ctx.save();
+      drawRoundedRect(ctx, 16, 16, W - 32, 48, 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
-    ctx.fillStyle = '#f472b6';
-    ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`${prod.price_label || 'Promo Spesial'} • ${prod.category}`, 28, 54);
-    ctx.restore();
-  }
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(prod.name.slice(0, 28), 28, 37);
 
-  // 3. AI Face Presenter PiP Circle with live talking ring
-  if (state.faceImgObj) {
-    const r = Math.min(W, H) * 0.17;
-    const cx = W - r - 22;
-    const cy = H * 0.29;
-    const pulse = state.isPlaying ? Math.sin(performance.now() / 90) * 5 : 0;
+      ctx.fillStyle = '#f472b6';
+      ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`${prod.price_label || 'Promo Spesial'} • ${prod.category}`, 28, 54);
+      ctx.restore();
+    }
 
-    // Animated speaking ring
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 6 + Math.abs(pulse), 0, Math.PI * 2);
-    ctx.strokeStyle = state.isPlaying ? 'rgba(236, 72, 153, 0.85)' : 'rgba(129, 140, 248, 0.55)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    if (state.faceImgObj) {
+      const r = Math.min(W, H) * 0.17;
+      const cx = W - r - 22;
+      const cy = H * 0.29;
+      const pulse = state.isPlaying ? Math.sin(performance.now() / 90) * 5 : 0;
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 6 + Math.abs(pulse), 0, Math.PI * 2);
+      ctx.strokeStyle = state.isPlaying ? 'rgba(236, 72, 153, 0.85)' : 'rgba(129, 140, 248, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
 
-    const fImg = state.faceImgObj;
-    const fScale = Math.max((r * 2) / fImg.width, (r * 2) / fImg.height);
-    const fw = fImg.width * fScale;
-    const fh = fImg.height * fScale;
-    ctx.drawImage(fImg, cx - fw / 2, cy - fh / 2, fw, fh);
-    ctx.restore();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
 
-    // AI Presenter mini pill
-    ctx.save();
-    drawRoundedRect(ctx, cx - 42, cy + r - 10, 84, 20, 10);
-    ctx.fillStyle = '#6366f1';
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(state.isPlaying ? 'AI SPEAKING' : 'AI HOST', cx, cy + r + 3);
-    ctx.restore();
+      const fImg = state.faceImgObj;
+      const fScale = Math.max((r * 2) / fImg.width, (r * 2) / fImg.height);
+      const fw = fImg.width * fScale;
+      const fh = fImg.height * fScale;
+      ctx.drawImage(fImg, cx - fw / 2, cy - fh / 2, fw, fh);
+      ctx.restore();
+
+      ctx.save();
+      drawRoundedRect(ctx, cx - 42, cy + r - 10, 84, 20, 10);
+      ctx.fillStyle = '#6366f1';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(state.isPlaying ? 'AI SPEAKING' : 'AI HOST', cx, cy + r + 3);
+      ctx.restore();
+    }
   }
 
   // 4. Dynamic Synced Subtitles
@@ -805,11 +879,85 @@ function drawPreviewFrame(progress = 0) {
   ctx.fillRect(0, H - 5, W * Math.min(1, progress), 5);
 }
 
+function resetVeoPlayerView() {
+  if (state.veoPollTimer) {
+    clearInterval(state.veoPollTimer);
+    state.veoPollTimer = null;
+  }
+  state.veoMp4Url = '';
+  const veoEl = document.getElementById('veo-video-player');
+  const canvasEl = document.getElementById('video-canvas');
+  const progEl = document.getElementById('veo-progress-bar');
+  const dlMp4 = document.getElementById('btn-download-mp4');
+  if (veoEl) { veoEl.pause(); veoEl.src = ''; veoEl.classList.add('hidden'); }
+  if (canvasEl) canvasEl.classList.remove('hidden');
+  if (progEl) progEl.classList.add('hidden');
+  if (dlMp4) dlMp4.classList.add('hidden');
+}
+
+function showVeoMp4Player(mp4Url) {
+  state.veoMp4Url = mp4Url;
+  const veoEl = document.getElementById('veo-video-player');
+  const canvasEl = document.getElementById('video-canvas');
+  const progEl = document.getElementById('veo-progress-bar');
+  const dlMp4 = document.getElementById('btn-download-mp4');
+  if (progEl) progEl.classList.add('hidden');
+  if (canvasEl) canvasEl.classList.add('hidden');
+  if (veoEl) {
+    veoEl.src = mp4Url;
+    veoEl.muted = true;
+    veoEl.classList.remove('hidden');
+    veoEl.play().catch(() => {});
+  }
+  if (dlMp4) {
+    dlMp4.href = mp4Url;
+    dlMp4.classList.remove('hidden');
+  }
+  document.getElementById('player-status').textContent = 'Google Veo MP4 Siap!';
+  if (state.currentAudioUrl) {
+    state.audioEl.src = state.currentAudioUrl;
+    state.audioEl.play().catch(() => {});
+  }
+  toast('Video gerak realistis Google Veo (.mp4) selesai dirender!', 'success');
+}
+
+function startVeoPolling(videoId) {
+  const progEl = document.getElementById('veo-progress-bar');
+  if (progEl) progEl.classList.remove('hidden');
+  if (state.veoPollTimer) clearInterval(state.veoPollTimer);
+
+  state.veoPollTimer = setInterval(async () => {
+    try {
+      const res = await api(`/api/studio/videos/${videoId}/veo-status`);
+      if (res.done) {
+        clearInterval(state.veoPollTimer);
+        state.veoPollTimer = null;
+        if (res.render_mode === 'veo_ready' && res.mp4_stream_url) {
+          showVeoMp4Player(res.mp4_stream_url);
+        } else {
+          if (progEl) progEl.classList.add('hidden');
+          document.getElementById('player-status').textContent = 'Gemini Realistis Siap';
+          if (res.error) toast(`Veo info: ${res.error} (tetap menggunakan mode foto realistis Gemini)`, 'info');
+        }
+      }
+    } catch {
+      clearInterval(state.veoPollTimer);
+      state.veoPollTimer = null;
+      if (progEl) progEl.classList.add('hidden');
+    }
+  }, 6000);
+}
+
 function stopVideoPlayback() {
   state.isPlaying = false;
   if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
   state.audioEl.pause();
   state.audioEl.currentTime = 0;
+  const veoEl = document.getElementById('veo-video-player');
+  if (veoEl && !veoEl.classList.contains('hidden')) {
+    veoEl.pause();
+    veoEl.currentTime = 0;
+  }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   const btn = document.getElementById('btn-play-canvas');
   if (btn) btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i> Putar Preview + Dubbing';
@@ -827,6 +975,11 @@ function togglePlayVideo(forceStart = false) {
   const btn = document.getElementById('btn-play-canvas');
   btn.innerHTML = '<i data-lucide="square" class="w-4 h-4"></i> Stop Preview';
   lucide.createIcons();
+
+  const veoEl = document.getElementById('veo-video-player');
+  if (state.veoMp4Url && veoEl && !veoEl.classList.contains('hidden')) {
+    veoEl.play().catch(() => {});
+  }
 
   const useAudioFile = Boolean(state.currentAudioUrl);
   if (useAudioFile) {
@@ -1104,10 +1257,25 @@ document.getElementById('sub-request-form').addEventListener('submit', async (e)
 
 // ===================== ADMIN DASHBOARD =====================
 async function loadAdminOverview() {
-  const [ov, subs] = await Promise.all([
+  const [ov, subs, aiCfg] = await Promise.all([
     api('/api/admin/overview'),
     api('/api/admin/subscriptions?status_filter=pending'),
+    api('/api/admin/ai-settings'),
   ]);
+  const aiStatusEl = document.getElementById('admin-gemini-status');
+  if (aiStatusEl) {
+    if (aiCfg.has_key) {
+      aiStatusEl.textContent = `Aktif (${aiCfg.masked_key})`;
+      aiStatusEl.className = 'text-[11px] px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+    } else {
+      aiStatusEl.textContent = 'Belum Terpasang';
+      aiStatusEl.className = 'text-[11px] px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-bold';
+    }
+  }
+  const enableVeoEl = document.getElementById('ai-enable-veo');
+  const veoModelEl = document.getElementById('ai-veo-model');
+  if (enableVeoEl) enableVeoEl.checked = Boolean(aiCfg.enable_veo);
+  if (veoModelEl && aiCfg.veo_model) veoModelEl.value = aiCfg.veo_model;
   const kpis = [
     { label: 'Creator Terdaftar', val: ov.total_users, icon: 'users', color: 'text-indigo-400' },
     { label: 'Langganan Pending', val: ov.pending_subscriptions, icon: 'clock', color: 'text-amber-400' },
@@ -1144,6 +1312,29 @@ async function loadAdminOverview() {
   }
   lucide.createIcons();
 }
+
+document.getElementById('admin-ai-settings-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    toast('Memvalidasi & menyimpan pengaturan Google Gemini AI...', 'info');
+    const res = await api('/api/admin/ai-settings', {
+      method: 'POST',
+      body: {
+        gemini_api_key: document.getElementById('ai-gemini-key').value,
+        enable_veo: document.getElementById('ai-enable-veo').checked,
+        veo_model: document.getElementById('ai-veo-model').value,
+      },
+    });
+    document.getElementById('ai-gemini-key').value = '';
+    state.geminiEnabled = true;
+    state.veoEnabled = document.getElementById('ai-enable-veo').checked;
+    updateHeaderUser();
+    toast(res.message, 'success');
+    await loadAdminOverview();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
 
 async function loadAdminFaces() {
   const res = await api('/api/assets/faces');

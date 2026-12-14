@@ -9,10 +9,12 @@ UPLOADS_DIR = DATA_ROOT / "uploads"
 FACES_DIR = UPLOADS_DIR / "faces"
 PRODUCTS_DIR = UPLOADS_DIR / "products"
 AUDIO_DIR = UPLOADS_DIR / "audio"
+COMPOSITES_DIR = UPLOADS_DIR / "composites"
+VIDEOS_DIR = UPLOADS_DIR / "videos"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 # Ensure upload folders exist
-for d in (UPLOADS_DIR, FACES_DIR, PRODUCTS_DIR, AUDIO_DIR):
+for d in (UPLOADS_DIR, FACES_DIR, PRODUCTS_DIR, AUDIO_DIR, COMPOSITES_DIR, VIDEOS_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 # Security

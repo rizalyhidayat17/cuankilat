@@ -171,6 +171,10 @@ def init_db():
                 aspect_ratio TEXT NOT NULL DEFAULT '9:16',
                 cta_text TEXT DEFAULT 'Cek Keranjang Kuning Sekarang!',
                 audio_url TEXT DEFAULT '',
+                composite_image_url TEXT DEFAULT '',
+                video_url TEXT DEFAULT '',
+                veo_operation TEXT DEFAULT '',
+                render_mode TEXT DEFAULT 'canvas',
                 tokens_used INTEGER NOT NULL DEFAULT 10,
                 status TEXT NOT NULL DEFAULT 'ready',
                 created_at TEXT NOT NULL,
@@ -178,8 +182,25 @@ def init_db():
                 FOREIGN KEY (face_id) REFERENCES face_avatars(id),
                 FOREIGN KEY (product_id) REFERENCES products(id)
             );
+
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
             """
         )
+
+        # Safe migrations for existing local SQLite databases
+        existing_cols = {row["name"] for row in conn.execute("PRAGMA table_info(video_projects)").fetchall()}
+        for col_name, col_def in (
+            ("composite_image_url", "TEXT DEFAULT ''"),
+            ("video_url", "TEXT DEFAULT ''"),
+            ("veo_operation", "TEXT DEFAULT ''"),
+            ("render_mode", "TEXT DEFAULT 'canvas'"),
+        ):
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE video_projects ADD COLUMN {col_name} {col_def}")
 
         now = datetime.utcnow().isoformat()
 
