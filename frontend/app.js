@@ -223,6 +223,8 @@ async function navigate(pageId) {
     await loadVideos();
   } else if (pageId === 'subscription') {
     await loadSubscriptionPage();
+  } else if (pageId === 'guide') {
+    selectGuideStep('c3');
   } else if (pageId === 'admin-overview') {
     await loadAdminOverview();
   } else if (pageId === 'admin-faces') {
@@ -1268,6 +1270,114 @@ document.getElementById('admin-pkg-form').addEventListener('submit', async (e) =
     toast(err.message, 'error');
   }
 });
+
+// ===================== WORKFLOW GUIDE CHART =====================
+const GUIDE_STEPS = {
+  a1: {
+    title: 'Admin 1 — Login Dashboard Admin',
+    badge: 'Akses: admin@cuankilat.ai',
+    desc: 'Masuk sebagai Admin untuk mengakses Ringkasan KPI, Upload Foto Wajah, Upload Foto Produk, Kelola AI Dubbing, serta Persetujuan Langganan Token.',
+    targetPage: 'admin-overview',
+    adminOnly: true,
+  },
+  a2: {
+    title: 'Admin 2 — Upload Foto Wajah AI (Talent / Presenter)',
+    badge: 'Menu: Upload Foto Wajah',
+    desc: 'Upload foto wajah presenter atau talent affiliate (JPG/PNG/WEBP). Foto wajah yang diupload langsung tersedia di AI Video Studio.',
+    targetPage: 'admin-faces',
+    adminOnly: true,
+  },
+  a3: {
+    title: 'Admin 3 — Upload Foto Produk & USP',
+    badge: 'Menu: Upload Foto Produk',
+    desc: 'Upload foto produk lengkap dengan harga promo, kategori, dan keunggulan (USP). USP otomatis dipakai AI untuk membuat naskah iklan persuasif.',
+    targetPage: 'admin-products',
+    adminOnly: true,
+  },
+  a4: {
+    title: 'Admin 4 — Setujui Langganan Token User',
+    badge: 'Menu: Langganan & Token',
+    desc: 'Verifikasi permintaan paket token dari pihak luar lalu klik "Setujui" (atau tambahkan token manual) agar saldo user bertambah dan bisa render video.',
+    targetPage: 'admin-subs',
+    adminOnly: true,
+  },
+  c1: {
+    title: 'Creator 1 — Registrasi Akun Pihak Luar',
+    badge: 'Saldo Awal: 0 Token',
+    desc: 'Pihak luar mendaftar akun baru di halaman registrasi. Saldo awal adalah 0 token sehingga tombol generate video terkunci sampai berlangganan token.',
+    targetPage: 'subscription',
+    adminOnly: false,
+  },
+  c2: {
+    title: 'Creator 2 — Ajukan Langganan Token ke Admin',
+    badge: 'Menu: Langganan Token',
+    desc: 'Pilih paket token (Starter 50 / Pro 200 / Agency 1000), isi metode & catatan pembayaran, lalu tunggu Admin menyetujui agar token masuk ke saldo Anda.',
+    targetPage: 'subscription',
+    adminOnly: false,
+  },
+  c3: {
+    title: 'Creator 3 — Susun Konten di Studio AI',
+    badge: 'Menu: Buat Video AI',
+    desc: 'Pilih Foto Wajah AI + Foto Produk, klik "Buat Naskah AI" sesuai gaya iklan (UGC / Hard Selling / FOMO), pilih suara AI Dubbing Indonesia, lalu klik "Test Suara" secara gratis.',
+    targetPage: 'studio',
+    adminOnly: false,
+  },
+  c4: {
+    title: 'Creator 4 — Generate Video (-10 Token) & Export',
+    badge: 'Biaya: 10 Token / Video',
+    desc: 'Klik "Generate Video Konten AI" (-10 token), putar preview dengan suara AI Dubbing MP3 & subtitle dinamis, lalu klik "Export Video (.webm)" atau unduh MP3 di Galeri Video.',
+    targetPage: 'studio',
+    adminOnly: false,
+  },
+};
+
+function selectGuideStep(stepId) {
+  const info = GUIDE_STEPS[stepId];
+  if (!info) return;
+
+  document.querySelectorAll('.guide-node').forEach((n) => {
+    n.classList.remove('border-indigo-400', 'ring-2', 'ring-indigo-500/40', 'bg-indigo-950/40');
+    n.classList.add('border-slate-800', 'bg-slate-900/90');
+  });
+  const active = document.getElementById(`guide-node-${stepId}`);
+  if (active) {
+    active.classList.remove('border-slate-800', 'bg-slate-900/90');
+    active.classList.add('border-indigo-400', 'ring-2', 'ring-indigo-500/40', 'bg-indigo-950/40');
+  }
+
+  const badgeEl = document.getElementById('guide-detail-badge');
+  const titleEl = document.getElementById('guide-detail-title');
+  const descEl = document.getElementById('guide-detail-desc');
+  const btnEl = document.getElementById('guide-detail-action');
+  if (badgeEl) badgeEl.textContent = info.badge;
+  if (titleEl) titleEl.textContent = info.title;
+  if (descEl) descEl.textContent = info.desc;
+  if (btnEl) {
+    const canOpen = !info.adminOnly || state.user?.role === 'admin';
+    if (canOpen) {
+      btnEl.classList.remove('hidden');
+      btnEl.onclick = () => navigate(info.targetPage);
+    } else {
+      btnEl.classList.add('hidden');
+    }
+  }
+}
+
+function setGuideFilter(role) {
+  ['all', 'admin', 'creator'].forEach((r) => {
+    const b = document.getElementById(`guide-btn-${r}`);
+    if (!b) return;
+    if (r === role) {
+      b.className = 'px-3 py-1.5 rounded-lg font-bold bg-indigo-600 text-white transition';
+    } else {
+      b.className = 'px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition';
+    }
+  });
+  document.querySelectorAll('.guide-node').forEach((n) => {
+    const match = role === 'all' || n.dataset.guideRole === role;
+    n.style.opacity = match ? '1' : '0.25';
+  });
+}
 
 // ===================== INITIALIZE =====================
 window.addEventListener('DOMContentLoaded', () => {

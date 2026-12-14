@@ -195,6 +195,9 @@
         <button data-nav="subscription" onclick="navigate('subscription')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
           <i data-lucide="credit-card" class="w-4 h-4"></i> Langganan Token
         </button>
+        <button data-nav="guide" onclick="navigate('guide')" class="nav-item flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 whitespace-nowrap">
+          <i data-lucide="git-branch" class="w-4 h-4"></i> Alur & Panduan Video
+        </button>
 
         <!-- Admin Menu -->
         <div id="admin-nav-group" class="hidden md:mt-4 md:pt-4 md:border-t border-slate-800/80 flex md:flex-col gap-1">
@@ -415,6 +418,144 @@
                 <i data-lucide="receipt" class="w-4 h-4 text-amber-400"></i> Riwayat Mutasi Token
               </h3>
               <div id="my-token-txs" class="space-y-2.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== PAGE: WORKFLOW GUIDE CHART ==================== -->
+        <div id="page-guide" class="page-section hidden space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-extrabold">Alur & Panduan Pembuatan Video AI</h2>
+              <p class="text-sm text-slate-400">Grafik interaktif langkah demi langkah dari persiapan Admin hingga export video iklan affiliate.</p>
+            </div>
+            <div class="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800 text-xs">
+              <button onclick="setGuideFilter('all')" id="guide-btn-all" class="px-3 py-1.5 rounded-lg font-bold bg-indigo-600 text-white transition">Semua Alur</button>
+              <button onclick="setGuideFilter('admin')" id="guide-btn-admin" class="px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">Peran Admin</button>
+              <button onclick="setGuideFilter('creator')" id="guide-btn-creator" class="px-3 py-1.5 rounded-lg font-semibold text-slate-400 hover:text-white transition">Peran Creator</button>
+            </div>
+          </div>
+
+          <div class="glass-card rounded-3xl p-5 md:p-6 space-y-6">
+            <div class="w-full overflow-x-auto pb-2">
+              <div class="min-w-[740px] space-y-5">
+
+                <!-- LANE 1: ADMIN -->
+                <div class="space-y-2.5">
+                  <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                    Jalur 1 — Admin (Persiapan Aset AI & Persetujuan Token)
+                  </div>
+                  <div class="grid grid-cols-11 items-center gap-2">
+                    <div onclick="selectGuideStep('a1')" data-guide-role="admin" id="guide-node-a1"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-indigo-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-indigo-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-indigo-500/20 flex items-center justify-center">1</span> Login Admin
+                      </div>
+                      <p class="text-[11px] text-slate-400">Masuk ke Admin Dashboard</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('a2')" data-guide-role="admin" id="guide-node-a2"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-indigo-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-indigo-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-indigo-500/20 flex items-center justify-center">2</span> Upload Wajah
+                      </div>
+                      <p class="text-[11px] text-slate-400">Foto talent / presenter AI</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('a3')" data-guide-role="admin" id="guide-node-a3"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-indigo-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-indigo-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-indigo-500/20 flex items-center justify-center">3</span> Upload Produk
+                      </div>
+                      <p class="text-[11px] text-slate-400">Foto, harga & USP produk</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('a4')" data-guide-role="admin" id="guide-node-a4"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-emerald-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-emerald-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center">4</span> ACC Token
+                      </div>
+                      <p class="text-[11px] text-slate-400">Setujui langganan user</p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Visual Connector -->
+                <div class="grid grid-cols-11 items-center text-[11px] font-semibold">
+                  <div class="col-span-5 text-center text-indigo-300/80 py-1 rounded-lg bg-indigo-500/5 border border-indigo-500/15">
+                    ↓ Katalog Foto Wajah, Foto Produk & Suara Dubbing AI siap digunakan
+                  </div>
+                  <div class="col-span-4"></div>
+                  <div class="col-span-2 text-center text-emerald-300 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                    ↓ Token Aktif
+                  </div>
+                </div>
+
+                <!-- LANE 2: CREATOR -->
+                <div class="space-y-2.5">
+                  <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-pink-300">
+                    <span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>
+                    Jalur 2 — Creator / Pihak Luar (Pembuatan Video Konten AI)
+                  </div>
+                  <div class="grid grid-cols-11 items-center gap-2">
+                    <div onclick="selectGuideStep('c1')" data-guide-role="creator" id="guide-node-c1"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-pink-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-pink-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-pink-500/20 flex items-center justify-center">1</span> Daftar Akun
+                      </div>
+                      <p class="text-[11px] text-slate-400">Registrasi (awal 0 token)</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('c2')" data-guide-role="creator" id="guide-node-c2"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-amber-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-amber-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center">2</span> Langganan Token
+                      </div>
+                      <p class="text-[11px] text-slate-400">Ajukan paket ke Admin</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('c3')" data-guide-role="creator" id="guide-node-c3"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-pink-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-pink-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-pink-500/20 flex items-center justify-center">3</span> Studio AI
+                      </div>
+                      <p class="text-[11px] text-slate-400">Wajah + Produk + Dubbing</p>
+                    </div>
+                    <div class="col-span-1 flex justify-center text-slate-500 font-bold">→</div>
+
+                    <div onclick="selectGuideStep('c4')" data-guide-role="creator" id="guide-node-c4"
+                      class="guide-node col-span-2 p-3.5 rounded-2xl bg-slate-900/90 border-2 border-slate-800 hover:border-emerald-500/60 cursor-pointer transition">
+                      <div class="flex items-center gap-2 text-emerald-400 font-extrabold text-xs mb-1">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center">4</span> Render & Export
+                      </div>
+                      <p class="text-[11px] text-slate-400">-10 Token → .webm / .mp3</p>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- Interactive Step Detail Panel -->
+            <div class="p-4 rounded-2xl bg-slate-900/90 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-4">
+              <div class="space-y-1 max-w-2xl">
+                <div class="flex items-center gap-2">
+                  <span id="guide-detail-badge" class="text-[10px] px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold uppercase">Menu: Buat Video AI</span>
+                  <h3 id="guide-detail-title" class="text-sm font-extrabold text-white">Creator 3 — Susun Konten di Studio AI</h3>
+                </div>
+                <p id="guide-detail-desc" class="text-xs text-slate-300 leading-relaxed">
+                  Pilih Foto Wajah AI + Foto Produk, klik "Buat Naskah AI" sesuai gaya iklan (UGC / Hard Selling / FOMO), pilih suara AI Dubbing Indonesia, lalu klik "Test Suara" secara gratis.
+                </p>
+              </div>
+              <button id="guide-detail-action" onclick="navigate('studio')" class="px-4 py-2.5 rounded-xl gradient-btn text-white text-xs font-bold whitespace-nowrap">
+                Buka Menu Ini →
+              </button>
             </div>
           </div>
         </div>
